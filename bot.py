@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import logging
 import os
@@ -9,8 +10,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -23,8 +23,12 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
-from fpdf import FPDF
 from openai import AsyncOpenAI
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -35,14 +39,16 @@ API_KEY = (
     or ""
 ).strip()
 BASE_URL = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru").strip()
+DATA_DIR = os.getenv("DATA_DIR", ".").strip() or "."
+os.makedirs(DATA_DIR, exist_ok=True)
 
 PRIMARY_MODEL = "google/gemini-3-flash-pre"
 FALLBACK_MODEL = "openai/gpt-6-luna"
 ADMIN_IDS = {610828745, 1273001338}
-PRICE_12_HOUSES = 300 
+PRICE_12_HOUSES = 300
 PRICE_CHAKRAS = 250
-PRICE_COMBO = 480 
-DB_PATH = "tarot_flagship.db"
+PRICE_COMBO = 480
+DB_PATH = os.path.join(DATA_DIR, "tarot_flagship.db")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("flagship_tarot")
@@ -73,7 +79,6 @@ MAJOR_ARCANA = [
     {"id": 20, "num": 20, "name": "XX Суд", "suit": "Старший Аркан", "element": "Огонь", "astro": "Плутон (пробуждение, кармический итог, перерождение, зов к новому этапу)"},
     {"id": 21, "num": 21, "name": "XXI Мир", "suit": "Старший Аркан", "element": "Земля", "astro": "Сатурн (завершение цикла, зрелость, целостность и заслуженный результат)"},
 ]
-
 SUITS_META = {
     "Жезлов": "Огонь",
     "Кубков": "Вода",
@@ -216,6 +221,8 @@ def get_major_house_dignity(card: Dict[str, Any], house_num: int) -> str:
     if house_num in weak_map.get(cid, set()):
         return "ДИСКОМФОРТ / ПАДЕНИЕ В ДОМЕ: природа аркана конфликтует с задачами дома — требуется преодоление внутреннего сопротивления или тумана (опиши живым языком без астро-терминов)"
     return ""
+
+
 def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
     deck = build_full_deck()
     random.shuffle(deck)
@@ -334,7 +341,6 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
             "aspects": aspects[:4],
         },
     }
-
 def db_connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -481,7 +487,6 @@ def save_pdf_expanded_text(reading_id: int, expanded_text: str) -> None:
             "UPDATE readings SET pdf_expanded_text = ? WHERE id = ?",
             (expanded_text, reading_id),
         )
-
 SYSTEM_PERSONA = """
 Ты — глубокий аналитик-таролог. Твой голос — органичный симбиоз трёх архетипов:
 1) Королева Мечей: бритвенный ум, проницательность, умение видеть суть насквозь и без сюсюканья подсвечивать, где человек сам себе придумывает отговорки.
@@ -547,8 +552,6 @@ def format_house_context(item: Dict[str, Any], user_gender: str) -> str:
         )
     if c.get("rank") == "Паж":
         lines.append("Не забудь раскрыть дыхание «пажской новизны» — свежей завязки, первого касания и отсутствия тяжелого багажа опыта.")
-    if item["house"] in (12, 13, 15):
-        pass
     return "\n".join(lines)
 
 
@@ -704,6 +707,7 @@ def build_pdf_expand_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> st
 - Строго без символов **, # и без сухих цифр/арифметики.
 """
 
+
 def find_cyrillic_font() -> Optional[str]:
     candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -722,71 +726,52 @@ def strip_emojis_for_pdf(text: str) -> str:
 
 
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=18)
-    pdf.add_page()
-
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=40, rightMargin=40, topMargin=40, bottomMargin=40)
     font_path = find_cyrillic_font()
+    font_name = "Helvetica"
     if font_path:
-        pdf.add_font("CustomFont", "", font_path)
-        pdf.set_font("CustomFont", size=11)
-    else:
-        pdf.set_font("Helvetica", size=11)
+        pdfmetrics.registerFont(TTFont("CustomFont", font_path))
+        font_name = "CustomFont"
 
-    title = strip_emojis_for_pdf(f"ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ")
-    subtitle = strip_emojis_for_pdf(
-        f"Для: {user['display_name']} ({user['zodiac']}) | Запрос: {reading['period_or_query']}"
-    )
+    style_title = ParagraphStyle("TitleStyle", fontName=font_name, fontSize=15, leading=20, alignment=1)
+    style_sub = ParagraphStyle("SubStyle", fontName=font_name, fontSize=10, leading=14, alignment=1)
+    style_h2 = ParagraphStyle("H2Style", fontName=font_name, fontSize=12, leading=16)
+    style_body = ParagraphStyle("BodyStyle", fontName=font_name, fontSize=10.5, leading=15)
+    style_foot = ParagraphStyle("FootStyle", fontName=font_name, fontSize=9, leading=12, alignment=1)
 
-    if font_path:
-        pdf.set_font("CustomFont", size=15)
-    pdf.multi_cell(0, 9, title, align="C")
-    pdf.ln(2)
+    def esc(s: str) -> str:
+        return strip_emojis_for_pdf(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    if font_path:
-        pdf.set_font("CustomFont", size=10)
-    pdf.multi_cell(0, 6, subtitle, align="C")
-    pdf.ln(6)
-
-    if font_path:
-        pdf.set_font("CustomFont", size=12)
-    pdf.multi_cell(0, 8, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:")
-    pdf.ln(2)
-    if font_path:
-        pdf.set_font("CustomFont", size=9.5)
+    story = [
+        Paragraph(esc("ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ"), style_title),
+        Spacer(1, 6),
+        Paragraph(esc(f"Для: {user['display_name']} ({user['zodiac']}) | Запрос: {reading['period_or_query']}"), style_sub),
+        Spacer(1, 14),
+        Paragraph(esc("КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:"), style_h2),
+        Spacer(1, 6),
+    ]
 
     for h in reading["spread"]["houses"]:
         c = h["card"]
         mark = " [Узел внимания]" if h["house"] in reading["spread"]["problem_house_nums"] else ""
-        line = strip_emojis_for_pdf(
-            f"Дом {h['house']} ({h['house_meta']['name'].split('—')[1].strip()}): {c['name']} ({c['pos_label']}){mark}"
-        )
-        pdf.multi_cell(0, 5.5, line)
+        line = f"Дом {h['house']} ({h['house_meta']['name'].split('—')[1].strip()}): {c['name']} ({c['pos_label']}){mark}"
+        story.append(Paragraph(esc(line), style_body))
+        story.append(Spacer(1, 3))
 
-    pdf.ln(6)
-    if font_path:
-        pdf.set_font("CustomFont", size=10.5)
-
-    clean_body = strip_emojis_for_pdf(full_text)
-    for paragraph in clean_body.split("\n"):
+    story.append(Spacer(1, 12))
+    for paragraph in full_text.split("\n"):
         p = paragraph.strip()
         if not p:
-            pdf.ln(3)
+            story.append(Spacer(1, 6))
             continue
-        pdf.multi_cell(0, 6, p)
+        story.append(Paragraph(esc(p), style_body))
+        story.append(Spacer(1, 4))
 
-    pdf.ln(8)
-    if font_path:
-        pdf.set_font("CustomFont", size=9)
-    pdf.multi_cell(
-        0,
-        5.5,
-        "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
-        align="C",
-    )
-
-    return bytes(pdf.output())
-# ==================== КЛАВИАТУРЫ И FSM ====================
+    story.append(Spacer(1, 16))
+    story.append(Paragraph(esc("Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru"), style_foot))
+    doc.build(story)
+    return buf.getvalue()
 class BotStates(StatesGroup):
     waiting_name = State()
     waiting_situation = State()
@@ -869,6 +854,7 @@ def kb_final_actions(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
     buttons.append([InlineKeyboardButton(text="📄 Скачать полный расклад в PDF", callback_data=f"h12_pdf:{reading_id}")])
     buttons.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
 
 router = Router()
 
@@ -1009,7 +995,6 @@ async def cb_12_mode(call: CallbackQuery, state: FSMContext) -> None:
             "Опиши свою ситуацию одним текстовым сообщением: что сейчас происходит, в чём главный затык и какой результат хочешь получить.\n\n"
             "(Голосовые не принимаются — пиши текстом)."
         )
-
 @router.callback_query(F.data.startswith("h12_per:"))
 async def cb_12_period_chosen(call: CallbackQuery) -> None:
     period = call.data.split(":", 1)[1]
@@ -1024,6 +1009,11 @@ async def msg_12_situation(message: Message, state: FSMContext) -> None:
     query_text = message.text.strip()[:1200]
     await state.clear()
     await initiate_12_payment_or_start(message, message.from_user.id, "situation", query_text, edit=False)
+
+
+PENDING_QUERIES: Dict[int, Tuple[str, str]] = {}
+
+
 async def initiate_12_payment_or_start(
     target_msg: Message, user_id: int, mode: str, period_or_query: str, edit: bool
 ) -> None:
@@ -1046,9 +1036,6 @@ async def initiate_12_payment_or_start(
         currency="XTR",
         prices=[LabeledPrice(label="12 домов Таро", amount=PRICE_12_HOUSES)],
     )
-
-
-PENDING_QUERIES: Dict[int, Tuple[str, str]] = {}
 
 
 @router.pre_checkout_query()
@@ -1080,6 +1067,8 @@ async def start_12_reading_execution(
         text,
         reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"),
     )
+
+
 @router.callback_query(F.data.startswith("h12_step:"))
 async def cb_12_next_step(call: CallbackQuery) -> None:
     _, rid_str, step = call.data.split(":")
@@ -1131,6 +1120,8 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
             "Когда задашь вопросы (или сразу, если всё понятно), нажми кнопку ниже, чтобы скачать расширенную именную PDF-книгу со всеми разборами и советами:",
             reply_markup=kb_final_actions(reading_id, 2),
         )
+
+
 @router.callback_query(F.data.startswith("h12_ask:"))
 async def cb_12_ask_question(call: CallbackQuery, state: FSMContext) -> None:
     reading_id = int(call.data.split(":")[1])
