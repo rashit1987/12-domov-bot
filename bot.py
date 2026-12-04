@@ -855,9 +855,10 @@ def _cp1251_hex(s: str) -> str:
 
 
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
+    clean_zodiac = re.sub(r"[^\w\sа-яА-ЯёЁ-]", "", user["zodiac"]).strip()
     header_lines = [
         "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ",
-        f"Для: {user['display_name']} ({user['zodiac']}) | Запрос: {reading['period_or_query']}",
+        f"Для: {user['display_name']} ({clean_zodiac}) | Запрос: {reading['period_or_query']}",
         "",
         "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:",
     ]
@@ -868,7 +869,8 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         header_lines.append(f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}")
 
     header_lines.append("")
-    all_lines = header_lines + _wrap_pdf_lines(full_text, 82) + [
+    clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
+    all_lines = header_lines + _wrap_pdf_lines(clean_body, 76) + [
         "",
         "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
     ]
@@ -899,14 +901,15 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         "/afii10082 /afii10083 /afii10084 /afii10085 /afii10086 /afii10087 /afii10088 /afii10089 "
         "/afii10090 /afii10091 /afii10092 /afii10093 /afii10094 /afii10095 /afii10096 /afii10097"
     )
+    widths_str = " ".join(["600"] * 224)
     enc_id = add_obj(f"<< /Type /Encoding /Differences [{enc_diffs}] >>".encode("latin1"))
     font_id = add_obj(
-        f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding {enc_id} 0 R >>".encode("latin1")
+        f"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 32 /LastChar 255 /Widths [{widths_str}] /Encoding {enc_id} 0 R >>".encode("latin1")
     )
 
     page_ids: List[int] = []
     for p_lines in pages_lines:
-        cmds = ["BT", "/F1 10 Tf", "45 795 Td", "15 TL"]
+        cmds = ["BT", "/F1 10 Tf", "42 795 Td", "15 TL"]
         for line in p_lines:
             if line:
                 cmds.append(f"<{_cp1251_hex(line)}> Tj")
