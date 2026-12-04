@@ -861,94 +861,49 @@ def _cp1251_hex(s: str) -> str:
     return s.encode("cp1251", errors="replace").hex().upper()
 
 
+from fpdf import FPDF
+
+
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
     clean_zodiac = re.sub(r"[^\w\sа-яА-ЯёЁ-]", "", user["zodiac"]).strip()
-    header_lines = [
-        "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ",
-        f"Для: {user['display_name']} ({clean_zodiac}) | Запрос: {reading['period_or_query']}",
-        "",
-        "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:",
-    ]
+    clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_page()
+
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    if not os.path.exists(font_path):
+        font_path = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+    pdf.add_font("CustomSans", "", font_path)
+    pdf.set_font("CustomSans", size=14)
+
+    pdf.cell(0, 9, "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("CustomSans", size=10)
+    pdf.cell(0, 7, f"Для: {user['display_name']} ({clean_zodiac}) | Запрос: {reading['period_or_query']}", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+
+    pdf.cell(0, 7, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:", new_x="LMARGIN", new_y="NEXT")
     for h in reading["spread"]["houses"]:
         c = h["card"]
         mark = " [Узел внимания]" if h["house"] in reading["spread"]["problem_house_nums"] else ""
         sphere = h["house_meta"]["name"].split("—")[1].strip()
-        header_lines.append(f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}")
+        pdf.cell(0, 6, f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}", new_x="LMARGIN", new_y="NEXT")
 
-    header_lines.append("")
-    clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
-    all_lines = header_lines + _wrap_pdf_lines(clean_body, 86) + [
-        "",
-        "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
-    ]
-    pages_lines = [all_lines[i : i + 46] for i in range(0, len(all_lines), 46)] or [[""]]
-    objects: List[bytes] = []
+    pdf.ln(6)
+    pdf.set_font("CustomSans", size=11)
+    for para in clean_body.split("\n"):
+        line = para.strip()
+        if not line:
+            pdf.ln(4)
+        else:
+            pdf.multi_cell(0, 6, line)
 
-    def add_obj(data: bytes) -> int:
-        objects.append(data)
-        return len(objects)
+    pdf.ln(6)
+    pdf.set_font("CustomSans", size=9)
+    pdf.cell(0, 6, "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru", new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
 
-    catalog_id = add_obj(b"<< /Type /Catalog /Pages 2 0 R >>")
-    pages_id = add_obj(b"")
-    enc_diffs = (
-        "128 /afii10051 /afii10052 /quotesinglbase /afii10100 /quotedblbase /ellipsis /dagger /daggerdbl "
-        "/Euro /perthousand /afii10058 /guilsinglleft /afii10059 /afii10061 /afii10060 /afii10145 "
-        "/afii10099 /quoteleft /quoteright /quotedblleft /quotedblright /bullet /endash /emdash "
-        "/space /trademark /afii10106 /guilsinglright /afii10107 /afii10109 /afii10108 /afii10193 "
-        "/space /afii10062 /afii10110 /afii10057 /currency /afii10050 /brokenbar /section "
-        "/afii10023 /copyright /afii10053 /guillemotleft /logicalnot /hyphen /registered /afii10056 "
-        "/degree /plusminus /afii10055 /afii10103 /afii10098 /mu /paragraph /periodcentered "
-        "/afii10071 /numero /afii10101 /guillemotright /afii10105 /afii10054 /afii10102 /afii10104 "
-        "/afii10017 /afii10018 /afii10019 /afii10020 /afii10021 /afii10022 /afii10024 /afii10025 "
-        "/afii10026 /afii10027 /afii10028 /afii10029 /afii10030 /afii10031 /afii10032 /afii10033 "
-        "/afii10034 /afii10035 /afii10036 /afii10037 /afii10038 /afii10039 /afii10040 /afii10041 "
-        "/afii10042 /afii10043 /afii10044 /afii10045 /afii10046 /afii10047 /afii10048 /afii10049 "
-        "/afii10065 /afii10066 /afii10067 /afii10068 /afii10069 /afii10070 /afii10072 /afii10073 "
-        "/afii10074 /afii10075 /afii10076 /afii10077 /afii10078 /afii10079 /afii10080 /afii10081 "
-        "/afii10082 /afii10083 /afii10084 /afii10085 /afii10086 /afii10087 /afii10088 /afii10089 "
-        "/afii10090 /afii10091 /afii10092 /afii10093 /afii10094 /afii10095 /afii10096 /afii10097"
-    )
-    widths_list = (
-        [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278] +
-        [556] * 10 + [278, 278, 584, 584, 584, 556, 1015] + [667] * 26 +
-        [278, 278, 278, 469, 556, 333] + [556] * 26 + [334, 260, 334, 584] +
-        [620] * 32 + [556] * 32 + [680] * 32 + [560] * 32
-    )
-    widths_str = " ".join(str(w) for w in widths_list)
-    enc_id = add_obj(f"<< /Type /Encoding /Differences [{enc_diffs}] >>".encode("latin1"))
-    font_id = add_obj(
-        f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /LastChar 255 /Widths [{widths_str}] /Encoding {enc_id} 0 R >>".encode("latin1")
-    )
-
-
-    page_ids: List[int] = []
-    for p_lines in pages_lines:
-        cmds = ["BT", "/F1 10 Tf", "42 795 Td", "15 TL"]
-        for line in p_lines:
-            if line:
-                cmds.append(f"<{_cp1251_hex(line)}> Tj")
-            cmds.append("T*")
-        cmds.append("ET")
-        comp = zlib.compress("\n".join(cmds).encode("latin1"))
-        c_id = add_obj(f"<< /Length {len(comp)} /Filter /FlateDecode >>\nstream\n".encode("latin1") + comp + b"\nendstream")
-        p_id = add_obj(f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {c_id} 0 R >>".encode("latin1"))
-        page_ids.append(p_id)
-
-    kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
-    objects[pages_id - 1] = f"<< /Type /Pages /Kids [{kids_str}] /Count {len(page_ids)} >>".encode("latin1")
-
-    pdf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-    offsets = [0]
-    for idx, obj in enumerate(objects, start=1):
-        offsets.append(len(pdf))
-        pdf.extend(f"{idx} 0 obj\n".encode("latin1") + obj + b"\nendobj\n")
-
-    xref_pos = len(pdf)
-    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("latin1"))
-    for off in offsets[1:]:
-        pdf.extend(f"{off:010d} 00000 n \n".encode("latin1"))
-    pdf.extend(f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin1"))
-    return bytes(pdf)
 
 
 def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
