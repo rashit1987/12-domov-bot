@@ -1,11 +1,11 @@
 import asyncio
-import io
 import json
 import logging
 import os
 import random
 import re
 import sqlite3
+import zlib
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from aiogram import Bot, Dispatcher, F, Router
@@ -24,11 +24,6 @@ from aiogram.types import (
     PreCheckoutQuery,
 )
 from openai import AsyncOpenAI
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -706,72 +701,105 @@ def build_pdf_expand_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> st
 - Сохрани и красиво оформи финальные главы: разбор проблемных узлов, сводку по 5 сферам, Зону риска и безопасности, Квинтэссенцию, Глубинную геометрию круга и раздел с вопросами и советами клиента.
 - Строго без символов **, # и без сухих цифр/арифметики.
 """
+def _wrap_pdf_lines(text: str, max_chars: int = 84) -> List[str]:
+    out: List[str] = []
+    for raw_para in text.split("\n"):
+        para = "".join(ch for ch in raw_para if ord(ch) <= 0xFFFF).strip()
+        if not para:
+            out.append("")
+            continue
+        words = para.split(" ")
+        cur = ""
+        for w in words:
+            if len(cur) + len(w) + 1 <= max_chars:
+                cur = f"{cur} {w}".strip()
+            else:
+                if cur:
+                    out.append(cur)
+                cur = w
+        if cur:
+            out.append(cur)
+    return out
 
 
-def find_cyrillic_font() -> Optional[str]:
-    candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf",
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            return path
-    return None
-
-
-def strip_emojis_for_pdf(text: str) -> str:
-    return "".join(ch for ch in text if ord(ch) <= 0xFFFF)
+def _cp1251_hex(s: str) -> str:
+    return s.encode("cp1251", errors="replace").hex().upper()
 
 
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=40, rightMargin=40, topMargin=40, bottomMargin=40)
-    font_path = find_cyrillic_font()
-    font_name = "Helvetica"
-    if font_path:
-        pdfmetrics.registerFont(TTFont("CustomFont", font_path))
-        font_name = "CustomFont"
-
-    style_title = ParagraphStyle("TitleStyle", fontName=font_name, fontSize=15, leading=20, alignment=1)
-    style_sub = ParagraphStyle("SubStyle", fontName=font_name, fontSize=10, leading=14, alignment=1)
-    style_h2 = ParagraphStyle("H2Style", fontName=font_name, fontSize=12, leading=16)
-    style_body = ParagraphStyle("BodyStyle", fontName=font_name, fontSize=10.5, leading=15)
-    style_foot = ParagraphStyle("FootStyle", fontName=font_name, fontSize=9, leading=12, alignment=1)
-
-    def esc(s: str) -> str:
-        return strip_emojis_for_pdf(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-    story = [
-        Paragraph(esc("ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ"), style_title),
-        Spacer(1, 6),
-        Paragraph(esc(f"Для: {user['display_name']} ({user['zodiac']}) | Запрос: {reading['period_or_query']}"), style_sub),
-        Spacer(1, 14),
-        Paragraph(esc("КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:"), style_h2),
-        Spacer(1, 6),
+    header_lines = [
+        "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ",
+        f"Для: {user['display_name']} ({user['zodiac']}) | Запрос: {reading['period_or_query']}",
+        "",
+        "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:",
     ]
-
     for h in reading["spread"]["houses"]:
         c = h["card"]
         mark = " [Узел внимания]" if h["house"] in reading["spread"]["problem_house_nums"] else ""
-        line = f"Дом {h['house']} ({h['house_meta']['name'].split('—')[1].strip()}): {c['name']} ({c['pos_label']}){mark}"
-        story.append(Paragraph(esc(line), style_body))
-        story.append(Spacer(1, 3))
+        sphere = h["house_meta"]["name"].split("—")[1].strip()
+        header_lines.append(f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}")
 
-    story.append(Spacer(1, 12))
-    for paragraph in full_text.split("\n"):
-        p = paragraph.strip()
-        if not p:
-            story.append(Spacer(1, 6))
-            continue
-        story.append(Paragraph(esc(p), style_body))
-        story.append(Spacer(1, 4))
+    header_lines.append("")
+    all_lines = header_lines + _wrap_pdf_lines(full_text, 84) + [
+        "",
+        "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
+    ]
 
-    story.append(Spacer(1, 16))
-    story.append(Paragraph(esc("Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru"), style_foot))
-    doc.build(story)
-    return buf.getvalue()
+    pages_lines = [all_lines[i : i + 48] for i in range(0, len(all_lines), 48)] or [[""]]
+    objects: List[bytes] = []
+
+    def add_obj(data: bytes) -> int:
+        objects.append(data)
+        return len(objects)
+
+    catalog_id = add_obj(b"<< /Type /Catalog /Pages 2 0 R >>")
+    pages_id = add_obj(b"")
+    font_id = add_obj(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+    )
+
+    page_ids: List[int] = []
+    for p_lines in pages_lines:
+        cmds = ["BT", "/F1 10 Tf", "45 795 Td", "15 TL"]
+        for line in p_lines:
+            if line:
+                cmds.append(f"<{_cp1251_hex(line)}> Tj")
+            cmds.append("T*")
+        cmds.append("ET")
+        stream_raw = "\n".join(cmds).encode("latin1")
+        comp = zlib.compress(stream_raw)
+        c_id = add_obj(
+            f"<< /Length {len(comp)} /Filter /FlateDecode >>\nstream\n".encode("latin1")
+            + comp
+            + b"\nendstream"
+        )
+        p_id = add_obj(
+            f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {c_id} 0 R >>".encode("latin1")
+        )
+        page_ids.append(p_id)
+
+    kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objects[pages_id - 1] = f"<< /Type /Pages /Kids [{kids_str}] /Count {len(page_ids)} >>".encode("latin1")
+
+    pdf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for idx, obj in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{idx} 0 obj\n".encode("latin1"))
+        pdf.extend(obj)
+        pdf.extend(b"\nendobj\n")
+
+    xref_pos = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n".encode("latin1"))
+    pdf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        pdf.extend(f"{off:010d} 00000 n \n".encode("latin1"))
+
+    pdf.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin1")
+    )
+    return bytes(pdf)
 class BotStates(StatesGroup):
     waiting_name = State()
     waiting_situation = State()
@@ -854,8 +882,6 @@ def kb_final_actions(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
     buttons.append([InlineKeyboardButton(text="📄 Скачать полный расклад в PDF", callback_data=f"h12_pdf:{reading_id}")])
     buttons.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
-
-
 router = Router()
 
 
