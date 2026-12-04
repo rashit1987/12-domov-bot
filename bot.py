@@ -1348,7 +1348,7 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
     wait_msg = await call.message.answer("📖 Собираю и оформляю твой расширенный именной PDF-гайд... Это займёт 15–20 секунд.")
     expanded = reading.get("pdf_expanded_text", "").strip()
     if not expanded:
-        expanded = await ask_ai(build_pdf_expand_prompt(user, reading), max_tokens=4500)
+        expanded = await ask_ai(build_pdf_expand_prompt(user, reading), max_tokens=7500)
         save_pdf_expanded_text(reading_id, expanded)
     pdf_bytes = generate_pdf_bytes(user, reading, expanded)
     doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{user['display_name']}.pdf")
