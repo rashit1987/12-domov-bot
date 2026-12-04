@@ -1417,6 +1417,7 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
         return
     await call.answer("Собираю твой именной PDF-гайд...")
     full_text = build_free_pdf_text(reading)
+    pdf_bytes = generate_pdf_bytes(user, reading, full_text)
     subject = get_reading_subject(user, reading)
     doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{subject['display_name']}.pdf")
     await call.message.answer_document(
