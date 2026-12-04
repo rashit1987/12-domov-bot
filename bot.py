@@ -624,6 +624,7 @@ SYSTEM_PERSONA = """
 
 ЖЁСТКИЕ ПРАВИЛА ФОРМАТА, ЛОГИКИ И ЭКОЛОГИЧНОСТИ:
 - Пиши строго чистым текстом без символов markdown (** или # или __).
+- СТРОГО ЗАПРЕЩЕНО здороваться и писать приветственные/связующие вступления («Привет», «Доброго дня», «Рад снова быть рядом», «Переходим к...» и т.д.) на всех этапах расклада и в ответах на вопросы — мы уже в работе, начинай сразу по сути.
 - Строго соблюдай пол клиента из анкеты.
 - ПРИДВОРНЫЕ КАРТЫ (Пажи, Рыцари, Королевы, Короли): в каждом доме чётко называй словами, кого показывает карта — самого клиента (его состояние, роль или стиль действий) либо конкретного человека из окружения/партнёра.
 - НИКАКОЙ СУХОЙ АРИФМЕТИКИ, ЦИФР И ПРОЦЕНТОВ В ТЕКСТЕ.
@@ -689,6 +690,19 @@ def format_house_context(item: Dict[str, Any], user_gender: str, user_zodiac: st
         )
     return "\n".join(lines)
 
+def format_period_with_dates(period_label: str) -> str:
+    now = datetime.now()
+    days_map = {
+        "Тактика на 1 месяц": 30,
+        "Ближайшие 3 месяца": 90,
+        "Ближайшие 6 месяцев": 182,
+        "Предстоящий год": 365,
+    }
+    days = days_map.get(period_label)
+    if not days:
+        return period_label
+    end_dt = datetime.fromtimestamp(now.timestamp() + days * 86400)
+    return f"{period_label} ({now.strftime('%d.%m.%Y')} — {end_dt.strftime('%d.%m.%Y')})"
 
 def get_mode_instruction(mode: str, period_or_query: str) -> str:
     if mode == "period":
@@ -1269,16 +1283,17 @@ async def msg_12_situation(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("h12_per:"))
 async def cb_12_period_chosen(call: CallbackQuery, state: FSMContext) -> None:
-    period = call.data.split(":", 1)[1]
+    raw_period = call.data.split(":", 1)[1]
+    period = format_period_with_dates(raw_period)
     data = await state.get_data()
     mode = data.get("selected_mode", "period")
     sit = data.get("custom_situation", "")
     guest = data.get("guest_profile")
     mode_labels = {
         "period": period,
-        "purpose": f"Предназначение и деньги ({period})",
-        "love": f"Любовь и поиск пары ({period})",
-        "negativity": f"Проверка на негатив и опора ({period})",
+        "purpose": f"Предназначение и деньги | {period}",
+        "love": f"Любовь и поиск пары | {period}",
+        "negativity": f"Проверка на негатив и опора | {period}",
         "situation": f"Ситуация: {sit} | Горизонт: {period}",
     }
     period_or_query = mode_labels.get(mode, period)
@@ -1329,6 +1344,16 @@ async def on_successful_payment(message: Message) -> None:
     await start_12_reading_execution(wait_msg, uid, mode, pq, guest_profile=guest_profile)
 
 
+def format_stage1_header(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
+    subject = get_reading_subject(user, reading)
+    return (
+        f"🌌 РАСКЛАД «12 ДОМОВ»\n"
+        f"Для кого: {subject['display_name']} ({subject['zodiac']})\n"
+        f"Период и запрос: {reading['period_or_query']}\n"
+        f"{'—' * 24}\n\n"
+    )
+
+
 async def start_12_reading_execution(
     status_msg: Message,
     user_id: int,
@@ -1341,7 +1366,8 @@ async def start_12_reading_execution(
     reading_id = create_reading(user_id, "12houses", mode, period_or_query, spread, target_profile=guest_profile)
     reading = get_reading(reading_id)
     prompt = build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)")
-    text = await ask_ai(prompt, max_tokens=2000)
+    raw_text = await ask_ai(prompt, max_tokens=2000)
+    text = format_stage1_header(user, reading) + raw_text
     save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
     await send_or_edit_long(status_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
 
@@ -1359,7 +1385,8 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
     wait_msg = await call.message.answer("⏳ Собираю следующий блок расклада...")
 
     if step == "s1":
-        text = await ask_ai(build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)"), max_tokens=2000)
+        raw_text = await ask_ai(build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)"), max_tokens=2000)
+        text = format_stage1_header(user, reading) + raw_text
         save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
     elif step == "s2":
