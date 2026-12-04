@@ -1056,6 +1056,9 @@ async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
 
 class BotStates(StatesGroup):
     waiting_name = State()
+    waiting_situation = State()
+    waiting_question = State()
+
 
 @router.callback_query(F.data.startswith("onb_name:"))
 async def cb_onb_name_btn(call: CallbackQuery, state: FSMContext) -> None:
