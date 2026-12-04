@@ -545,15 +545,16 @@ def create_reading(
         return int(cur.lastrowid)
 
 
-def get_reading_subject(user: Dict[str, Any], reading: Dict[str, Any]) -> Dict[str, Any]:
-    if reading.get("target_name") and reading.get("target_zodiac"):
-        return {
-            "display_name": reading["target_name"],
-            "gender": reading.get("target_gender") or user["gender"],
-            "zodiac": reading["target_zodiac"],
-            "zodiac_element": reading.get("target_element") or "",
-        }
-    return user
+def get_reading(reading_id: int) -> Optional[Dict[str, Any]]:
+    with db_connect() as conn:
+        row = conn.execute("SELECT * FROM readings WHERE id = ?", (reading_id,)).fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["spread"] = json.loads(data["spread_json"])
+        data["stage_texts"] = json.loads(data["stage_texts_json"])
+        data["qa"] = json.loads(data["qa_json"])
+        return data
 
 
 def get_last_unfinished_reading(user_id: int) -> Optional[Dict[str, Any]]:
@@ -705,12 +706,12 @@ def get_mode_instruction(mode: str, period_or_query: str) -> str:
 
 
 def build_houses_stage_prompt(
-    user = get_reading_subject(user, reading)
     user: Dict[str, Any],
     reading: Dict[str, Any],
     house_nums: List[int],
     stage_title: str,
 ) -> str:
+    user = get_reading_subject(user, reading)
     spread = reading["spread"]
     prev_summary = "\n".join(
         f"- {k}: {v[:240]}..." for k, v in reading["stage_texts"].items()
@@ -1321,17 +1322,6 @@ async def start_12_reading_execution(
     await send_or_edit_long(status_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
 
 
-async def start_12_reading_execution(status_msg: Message, user_id: int, mode: str, period_or_query: str) -> None:
-    user = get_user(user_id)
-    spread = draw_12_houses_spread(mode)
-    reading_id = create_reading(user_id, "12houses", mode, period_or_query, spread)
-    reading = get_reading(reading_id)
-    prompt = build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)")
-    text = await ask_ai(prompt, max_tokens=2000)
-    save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
-    await send_or_edit_long(status_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
-
-
 @router.callback_query(F.data.startswith("h12_step:"))
 async def cb_12_next_step(call: CallbackQuery) -> None:
     _, rid_str, step = call.data.split(":")
@@ -1416,6 +1406,7 @@ async def msg_12_question_answer(message: Message, state: FSMContext) -> None:
     save_qa_entry(reading_id, q_text, answer_text, new_left)
     save_pdf_expanded_text(reading_id, "")
     await send_or_edit_long(wait_msg, answer_text, reply_markup=kb_final_actions(reading_id, new_left))
+    
 @router.callback_query(F.data.startswith("h12_pdf:"))
 async def cb_12_download_pdf(call: CallbackQuery) -> None:
     reading_id = int(call.data.split(":")[1])
@@ -1426,8 +1417,8 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
         return
     await call.answer("Собираю твой именной PDF-гайд...")
     full_text = build_free_pdf_text(reading)
-    pdf_bytes = generate_pdf_bytes(user, reading, full_text)
-    doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{user['display_name']}.pdf")
+    subject = get_reading_subject(user, reading)
+    doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{subject['display_name']}.pdf")
     await call.message.answer_document(
         document=doc,
         caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.",
