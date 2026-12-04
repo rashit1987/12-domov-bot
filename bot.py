@@ -1054,6 +1054,8 @@ async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"Оставить «{tg_name}»", callback_data=f"onb_name:{tg_name}")]]),
     )
 
+class BotStates(StatesGroup):
+    waiting_name = State()
 
 @router.callback_query(F.data.startswith("onb_name:"))
 async def cb_onb_name_btn(call: CallbackQuery, state: FSMContext) -> None:
