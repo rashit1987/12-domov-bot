@@ -804,61 +804,38 @@ def build_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str
         "1) В чём реальная причина или текущий узел по этому вопросу;\n"
         "2) На что обратить внимание и что скорректировать в поведении/фокусе;\n"
         "3) 2–3 конкретных, экологичных шага в реальности."
-
-        "1) В чём реальная причина или текущий узел по этому вопросу;\n"
-        "2) На что обратить внимание и что скорректировать в поведении/фокусе;\n"
-        "3) 2–3 конкретных, экологичных шага в реальности."
     )
 
 
-def build_pdf_expand_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
-    stages = reading["stage_texts"]
-    qa_text = "\n\n".join(
-        f"Вопрос клиента: {item['q']}\nОтвет: {item['a']}" for item in reading["qa"]
-    ) or "Дополнительных вопросов не задавалось."
-    raw_all = "\n\n---\n\n".join(f"{k}:\n{v}" for k, v in stages.items())
-    return (
-        f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.\n"
-        f"Запрос: {reading['period_or_query']}.\n\n"
-        f"Ниже все этапы расклада, которые клиент уже получил в чате:\n{raw_all}\n\n"
-        f"Уточняющие вопросы и ответы:\n{qa_text}\n\n"
-        "ЗАДАЧА ДЛЯ ИМЕННОЙ PDF-КНИГИ:\n"
-        "Собери из этого материала красивый, тёплый и цельный персональный гайд в голосе нашей триады (Король Кубков, Король Жезлов и мягкая Дама Мечей — живо, душевно, образно и по-человечески):\n"
-        "- Каждый из 12 домов раскрой чуть глубже, чем в чате: 2–3 небольших, плотных абзаца по этажам дома (добавь тонкие жизненные нюансы и психологию) + развёрнутый, бережный «Практический шаг» (около 7–9 предложений на дом суммарно, без воды).\n"
-        "- Сохрани и бережно оформи финальные главы строго в логике чата (без противоречий!):\n"
-        "  1) «Где тонко и как мягко разрулить» (разбор напряжённых узлов и экологичных выходов);\n"
-        "  2) «Сводка по 5 ключевым сферам жизни»;\n"
-        "  3) «Где быть осторожнее и на что опереться» (строго по реальным ресурсным домам из расклада);\n"
-        "  4) «Главный урок и настрой периода» (Квинтэссенция и общая картина связок между домами простым человеческим языком);\n"
-        "  5) «Ответы на твои личные вопросы» (если задавались).\n"
-        f"- Строго соблюдай пол клиента ({user['gender']}), никаких символов **, #, никаких цифр/процентов, никакой грубости и астро-терминов.\n"
-        "- СТРОГО ЗАПРЕЩЕНО здороваться («Привет», «Доброго дня», «Рад нашей встрече» и т.д.) и писать вводные фразы вроде «Я собрал все нити...» — начинай сразу с сути разбора первого дома и следи, чтобы в главе с ответами на вопросы тоже не было приветствий."
-    )
-
-
-def _wrap_pdf_lines(text: str, max_chars: int = 82) -> List[str]:
-    out: List[str] = []
-    for raw_para in text.split("\n"):
-        para = "".join(ch for ch in raw_para if ord(ch) <= 0xFFFF).strip()
-        if not para:
-            out.append("")
-            continue
-        words = para.split(" ")
-        cur = ""
-        for w in words:
-            if len(cur) + len(w) + 1 <= max_chars:
-                cur = f"{cur} {w}".strip()
+def build_free_pdf_text(reading: Dict[str, Any]) -> str:
+    stages = reading.get("stage_texts") or {}
+    stage_order = [
+        "Этап 1 (Дома 1–3)",
+        "Этап 2 (Дома 4–6)",
+        "Этап 3 (Дома 7–9)",
+        "Этап 4 (Дома 10–12)",
+        "Этап 5А (Главное и сферы)",
+        "Этап 5Б (Общая картина)",
+    ]
+    blocks: List[str] = []
+    for key in stage_order:
+        val = stages.get(key, "").strip()
+        if val:
+            if key == "Этап 5А (Главное и сферы)":
+                blocks.append("ИТОГИ И СВОДКА ПО 5 СФЕРАМ ЖИЗНИ\n\n" + val)
+            elif key == "Этап 5Б (Общая картина)":
+                blocks.append("ОБЩАЯ КАРТИНА И НАСТРОЙ ПЕРИОДА\n\n" + val)
             else:
-                if cur:
-                    out.append(cur)
-                cur = w
-        if cur:
-            out.append(cur)
-    return out
+                blocks.append(val)
 
+    qa_list = reading.get("qa") or []
+    if qa_list:
+        qa_lines = ["ОТВЕТЫ НА ТВОИ ЛИЧНЫЕ ВОПРОСЫ"]
+        for idx, item in enumerate(qa_list, start=1):
+            qa_lines.append(f"\nВопрос {idx}: {item['q']}\nОтвет: {item['a']}")
+        blocks.append("\n".join(qa_lines))
 
-def _cp1251_hex(s: str) -> str:
-    return s.encode("cp1251", errors="replace").hex().upper()
+    return "\n\n".join(blocks)
 
 
 from fpdf import FPDF
@@ -872,9 +849,8 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
 
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    if not os.path.exists(font_path):
-        font_path = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    font_path = os.path.join(base_dir, "DejaVuSans.ttf")
     pdf.add_font("CustomSans", "", font_path)
     pdf.set_font("CustomSans", size=14)
 
@@ -903,7 +879,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     pdf.set_font("CustomSans", size=9)
     pdf.cell(0, 6, "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru", new_x="LMARGIN", new_y="NEXT")
     return bytes(pdf.output())
-
 
 
 def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
@@ -1300,15 +1275,15 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
     if not reading or not user:
         await call.answer("Расклад не найден.", show_alert=True)
         return
-    wait_msg = await call.message.answer("📖 Собираю и оформляю твой расширенный именной PDF-гайд... Это займёт 15–20 секунд.")
-    expanded = reading.get("pdf_expanded_text", "").strip()
-    if not expanded:
-        expanded = await ask_ai(build_pdf_expand_prompt(user, reading), max_tokens=7500)
-        save_pdf_expanded_text(reading_id, expanded)
-    pdf_bytes = generate_pdf_bytes(user, reading, expanded)
+    await call.answer("Собираю твой именной PDF-гайд...")
+    full_text = build_free_pdf_text(reading)
+    pdf_bytes = generate_pdf_bytes(user, reading, full_text)
     doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{user['display_name']}.pdf")
-    await wait_msg.delete()
-    await call.message.answer_document(document=doc, caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.")
+    await call.message.answer_document(
+        document=doc,
+        caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.",
+    )
+
 
 
 async def main() -> None:
