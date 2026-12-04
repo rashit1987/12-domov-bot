@@ -463,6 +463,16 @@ def init_db() -> None:
             )
             """
         )
+        for col_sql in (
+            "ALTER TABLE readings ADD COLUMN target_name TEXT DEFAULT ''",
+            "ALTER TABLE readings ADD COLUMN target_gender TEXT DEFAULT ''",
+            "ALTER TABLE readings ADD COLUMN target_zodiac TEXT DEFAULT ''",
+            "ALTER TABLE readings ADD COLUMN target_element TEXT DEFAULT ''",
+        ):
+            try:
+                conn.execute(col_sql)
+            except sqlite3.OperationalError:
+                pass
 
 
 def get_user(user_id: int) -> Optional[Dict[str, Any]]:
@@ -511,32 +521,39 @@ def create_reading(
     mode: str,
     period_or_query: str,
     spread_data: Dict[str, Any],
+    target_profile: Optional[Dict[str, str]] = None,
 ) -> int:
     now = datetime.utcnow().isoformat()
+    tp = target_profile or {}
     with db_connect() as conn:
         cur = conn.execute(
             """
             INSERT INTO readings (
                 user_id, reading_type, mode, period_or_query,
-                spread_json, stage_texts_json, qa_json, questions_left, pdf_expanded_text, created_at
+                spread_json, stage_texts_json, qa_json, questions_left, pdf_expanded_text,
+                target_name, target_gender, target_zodiac, target_element, created_at
             )
-            VALUES (?, ?, ?, ?, ?, '{}', '[]', 2, '', ?)
+            VALUES (?, ?, ?, ?, ?, '{}', '[]', 2, '', ?, ?, ?, ?, ?)
             """,
-            (user_id, reading_type, mode, period_or_query, json.dumps(spread_data, ensure_ascii=False), now),
+            (
+                user_id, reading_type, mode, period_or_query,
+                json.dumps(spread_data, ensure_ascii=False),
+                tp.get("display_name", ""), tp.get("gender", ""),
+                tp.get("zodiac", ""), tp.get("zodiac_element", ""), now,
+            ),
         )
         return int(cur.lastrowid)
 
 
-def get_reading(reading_id: int) -> Optional[Dict[str, Any]]:
-    with db_connect() as conn:
-        row = conn.execute("SELECT * FROM readings WHERE id = ?", (reading_id,)).fetchone()
-        if not row:
-            return None
-        data = dict(row)
-        data["spread"] = json.loads(data["spread_json"])
-        data["stage_texts"] = json.loads(data["stage_texts_json"])
-        data["qa"] = json.loads(data["qa_json"])
-        return data
+def get_reading_subject(user: Dict[str, Any], reading: Dict[str, Any]) -> Dict[str, Any]:
+    if reading.get("target_name") and reading.get("target_zodiac"):
+        return {
+            "display_name": reading["target_name"],
+            "gender": reading.get("target_gender") or user["gender"],
+            "zodiac": reading["target_zodiac"],
+            "zodiac_element": reading.get("target_element") or "",
+        }
+    return user
 
 
 def get_last_unfinished_reading(user_id: int) -> Optional[Dict[str, Any]]:
@@ -666,28 +683,29 @@ def format_house_context(item: Dict[str, Any], user_gender: str, user_zodiac: st
 def get_mode_instruction(mode: str, period_or_query: str) -> str:
     if mode == "period":
         return (
-            f"ОПТИКА ПРОГНОЗА НА ПЕРИОД ({period_or_query}): "
-            f"ЗАПРЕЩЕНО писать в настоящем моменте («сейчас у тебя...»). Говори строго о векторе, событиях и задачах на дистанции «{period_or_query}»."
+            f"ОПТИКА ПРОГНОЗА И ТАКТИКИ НА ПЕРИОД ({period_or_query}): "
+            f"ЗАПРЕЩЕНО писать в настоящем моменте («сейчас у тебя...»). Говори строго о векторе, событиях и тактических шагах на дистанции «{period_or_query}»."
         )
     if mode == "purpose":
         return (
-            "ОПТИКА ПРЕДНАЗНАЧЕНИЯ, РЕАЛИЗАЦИИ И ДЕНЕГ: "
-            "Каждый дом рассматривай как ключ к нише, талантам, монетизации и финансовому росту. Покажи, на чём клиент может зарабатывать, где его суперсила, а где утекают деньги и время."
+            f"ОПТИКА ПРЕДНАЗНАЧЕНИЯ, РЕАЛИЗАЦИИ И ДЕНЕГ ({period_or_query}): "
+            "Каждый дом рассматривай как ключ к нише, талантам, монетизации и финансовому росту строго на заданном горизонте времени. Покажи, на чём можно зарабатывать, где суперсила, а где утекают деньги и время."
         )
     if mode == "love":
         return (
-            "ОПТИКА ЛЮБВИ, ПОИСКА ПАРЫ И ВЫХОДА ИЗ ОДИНОЧЕСТВА: "
-            "Раскрой каждый дом через призму личной жизни: какие внутренние сценарии мешают сближению, где и при каких обстоятельствах возможна встреча со своим человеком, и как выстроить здоровые отношения."
+            f"ОПТИКА ЛЮБВИ, ПОИСКА ПАРЫ И ОТНОШЕНИЙ ({period_or_query}): "
+            "Раскрой каждый дом через призму личной жизни на заданном отрезке времени: какие внутренние сценарии мешают сближению, где и при каких обстоятельствах возможна встреча или обновление в паре, и как выстроить здоровые отношения."
         )
     if mode == "negativity":
         return (
-            "ОПТИКА ПРОВЕРКИ НА НЕГАТИВ И СНЯТИЯ СТРАХОВ: "
-            "Трезво, без мистического запугивания («порч и проклятий») разбери каждый дом: где реально есть зависть или токсичные люди извне, а где — обычное выгорание и внутренние страхи. Дай спокойную опору."
+            f"ОПТИКА ПРОВЕРКИ НА НЕГАТИВ И СНЯТИЯ СТРАХОВ ({period_or_query}): "
+            "Трезво, без мистического запугивания («порч и проклятий») разбери каждый дом на заданном периоде: где реально есть зависть или токсичные люди извне, а где — обычное выгорание и внутренние страхи. Дай спокойную опору."
         )
-    return f"ОПТИКА РАЗБОРА СИТУАЦИИ «{period_or_query}»: покажи скрытую механику ситуации, к чему она идёт и где точка перелома."
+    return f"ОПТИКА РАЗБОРА СИТУАЦИИ И ТАКТИКИ ({period_or_query}): покажи скрытую механику ситуации, к чему она идёт на этом горизонте и где точка перелома."
 
 
 def build_houses_stage_prompt(
+    user = get_reading_subject(user, reading)
     user: Dict[str, Any],
     reading: Dict[str, Any],
     house_nums: List[int],
@@ -725,6 +743,7 @@ def build_houses_stage_prompt(
   3) С новой строки: Практический шаг: 1–2 конкретных, приземлённых действия без воды.
 """
 def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
+    user = get_reading_subject(user, reading)
     spread = reading["spread"]
     problem_blocks: List[str] = []
     for hn in spread["problem_house_nums"]:
@@ -767,6 +786,7 @@ def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
 
 
 def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
+    user = get_reading_subject(user, reading)
     an = reading["spread"]["analytics"]
     stage_5a_text = reading["stage_texts"].get("Этап 5А (Главное и сферы)", "")[:800]
     return (
@@ -787,6 +807,7 @@ def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
         "3) В ЧЬИХ РУКАХ РУЛЬ: на чём держать главный фокус — на внутренней сборке или на активном выходе в люди, и насколько результат зависит от твоих личных шагов."
     )
 def build_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str) -> str:
+    user = get_reading_subject(user, reading)
     spread = reading["spread"]
     cards_summary = "\n".join(
         f"Дом {h['house']} ({h['house_meta']['name']}): {h['card']['name']} ({h['card']['pos_label']})"
@@ -842,6 +863,7 @@ from fpdf import FPDF
 
 
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
+    user = get_reading_subject(user, reading)
     clean_zodiac = re.sub(r"[^\w\sа-яА-ЯёЁ-]", "", user["zodiac"]).strip()
     clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
 
@@ -908,24 +930,32 @@ def kb_zodiac() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def kb_12_mode(is_admin: bool) -> InlineKeyboardMarkup:
+def kb_12_mode(is_admin: bool, has_guest: bool = False) -> InlineKeyboardMarkup:
     tag = "Бесплатно (Админ)" if is_admin else f"{PRICE_12_HOUSES} ⭐"
+    guest_btn = (
+        InlineKeyboardButton(text="🔄 Вернуть расклад на себя", callback_data="h12_guest:clear")
+        if has_guest
+        else InlineKeyboardButton(text="👤 Расклад для другого человека", callback_data="h12_guest:start")
+    )
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"🗓 Прогноз на период ({tag})", callback_data="h12_mode:period")],
+        [InlineKeyboardButton(text=f"🗓 Прогноз и тактика на период ({tag})", callback_data="h12_mode:period")],
         [InlineKeyboardButton(text=f"💎 Предназначение и деньги ({tag})", callback_data="h12_mode:purpose")],
         [InlineKeyboardButton(text=f"❤️ Любовь и поиск пары ({tag})", callback_data="h12_mode:love")],
         [InlineKeyboardButton(text=f"🛡 Негатив: развеять страхи ({tag})", callback_data="h12_mode:negativity")],
         [InlineKeyboardButton(text=f"🎯 Своя ситуация ({tag})", callback_data="h12_mode:situation")],
-        [InlineKeyboardButton(text="✏️ Изменить данные гадающего", callback_data="profile:reset")],
+        [guest_btn],
+        [InlineKeyboardButton(text="✏️ Изменить мои данные", callback_data="profile:reset")],
         [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
     ])
 
 
 def kb_periods() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="На 1 месяц", callback_data="h12_per:Ближайший месяц"), InlineKeyboardButton(text="На 3 месяца", callback_data="h12_per:Ближайшие 3 месяца")],
-        [InlineKeyboardButton(text="На полгода", callback_data="h12_per:Ближайшие 6 месяцев"), InlineKeyboardButton(text="На год", callback_data="h12_per:Предстоящий год")],
-        [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:12houses")],
+        [InlineKeyboardButton(text="⚡ Тактика на 1 месяц", callback_data="h12_per:Тактика на 1 месяц")],
+        [InlineKeyboardButton(text="📆 На 3 месяца", callback_data="h12_per:Ближайшие 3 месяца")],
+        [InlineKeyboardButton(text="🌗 На полгода", callback_data="h12_per:Ближайшие 6 месяцев")],
+        [InlineKeyboardButton(text="🌍 Стратегия на год", callback_data="h12_per:Предстоящий год")],
+        [InlineKeyboardButton(text="⬅️ Назад к выбору темы", callback_data="menu:12houses")],
     ])
 
 
@@ -1004,6 +1034,7 @@ async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
 
 class BotStates(StatesGroup):
     waiting_name = State()
+    waiting_guest_name = State()
     waiting_situation = State()
     waiting_question = State()
 
@@ -1071,22 +1102,97 @@ async def cb_chakras_soon(call: CallbackQuery) -> None:
     await call.answer("Чакровый аудит сейчас в финальной сборке — скоро откроем доступ!", show_alert=True)
 
 
-@router.callback_query(F.data == "menu:12houses")
-async def cb_12houses_intro(call: CallbackQuery) -> None:
-    is_admin = call.from_user.id in ADMIN_IDS
-    user = get_user(call.from_user.id)
-    who = f"{user['display_name']}, {user['gender']}, {user['zodiac']}" if user else "не указан"
-    await call.message.edit_text(
-        f"🌌 Большой 12-домный расклад Таро\nГадаем на: {who}\n\n"
+async def render_12houses_menu(target_msg: Message, user_id: int, state: FSMContext, edit: bool = True) -> None:
+    is_admin = user_id in ADMIN_IDS
+    user = get_user(user_id)
+    data = await state.get_data()
+    guest = data.get("guest_profile")
+    if guest:
+        who = f"{guest['display_name']}, {guest['gender']}, {guest['zodiac']} (другой человек)"
+    else:
+        who = f"{user['display_name']}, {user['gender']}, {user['zodiac']}" if user else "не указан"
+    text = (
+        f"🌌 Большой 12-домный расклад Таро\n"
+        f"Гадаем на: {who}\n\n"
         "Что входит в работу:\n"
         "• Разбор всех 12 домов по этажам жизни, стихиям и характеру арканов;\n"
         "• Дополнительные карты в самые напряжённые узлы (причина затыка и мягкий выход);\n"
         "• Сводка по 5 сферам, зона опоры и главный урок периода;\n"
         "• До 2 персональных уточняющих вопросов по раскладу;\n"
-        "• Именной расширенный PDF-гайд со всеми разборами и советами.\n\n"
-        "Выбери формат:",
-        reply_markup=kb_12_mode(is_admin),
+        "• Именной PDF-гайд со всеми разборами и ответами на вопросы.\n\n"
+        "Выбери тему расклада:"
     )
+    kb = kb_12_mode(is_admin, has_guest=bool(guest))
+    if edit:
+        await target_msg.edit_text(text, reply_markup=kb)
+    else:
+        await target_msg.answer(text, reply_markup=kb)
+
+
+@router.callback_query(F.data == "menu:12houses")
+async def cb_12houses_intro(call: CallbackQuery, state: FSMContext) -> None:
+    await render_12houses_menu(call.message, call.from_user.id, state, edit=True)
+
+
+@router.callback_query(F.data.startswith("h12_guest:"))
+async def cb_12_guest(call: CallbackQuery, state: FSMContext) -> None:
+    action = call.data.split(":", 1)[1]
+    if action == "clear":
+        await state.update_data(guest_profile=None)
+        await render_12houses_menu(call.message, call.from_user.id, state, edit=True)
+        return
+    await call.message.edit_text(
+        "👤 Расклад для другого человека (твой основной профиль останется без изменений).\n\n"
+        "Выбери пол человека, на которого делаем расклад:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="👩 Женский", callback_data="guest_gender:Женский"),
+                InlineKeyboardButton(text="👨 Мужской", callback_data="guest_gender:Мужской"),
+            ],
+            [InlineKeyboardButton(text="⬅️ Отмена", callback_data="menu:12houses")],
+        ]),
+    )
+
+
+@router.callback_query(F.data.startswith("guest_gender:"))
+async def cb_guest_gender(call: CallbackQuery, state: FSMContext) -> None:
+    gender = call.data.split(":", 1)[1]
+    await state.update_data(temp_guest_gender=gender)
+    await state.set_state(BotStates.waiting_guest_name)
+    await call.message.edit_text("✍️ Напиши имя человека, для которого делаем расклад:")
+
+
+@router.message(BotStates.waiting_guest_name)
+async def msg_guest_name(message: Message, state: FSMContext) -> None:
+    name = (message.text or "").strip()[:30]
+    if not name:
+        await message.answer("Напиши, пожалуйста, имя текстом.")
+        return
+    await state.update_data(temp_guest_name=name)
+    await state.set_state(None)
+    rows = []
+    for i in range(0, len(ZODIAC_SIGNS), 3):
+        rows.append([
+            InlineKeyboardButton(text=sign, callback_data=f"guest_zodiac:{sign}:{el}")
+            for sign, el in ZODIAC_SIGNS[i : i + 3]
+        ])
+    await message.answer(f"Выбери знак зодиака для {name}:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("guest_zodiac:"))
+async def cb_guest_zodiac(call: CallbackQuery, state: FSMContext) -> None:
+    _, sign, el = call.data.split(":")
+    data = await state.get_data()
+    guest_profile = {
+        "display_name": data.get("temp_guest_name", "Гость"),
+        "gender": data.get("temp_guest_gender", "Женский"),
+        "zodiac": sign,
+        "zodiac_element": el,
+    }
+    await state.update_data(guest_profile=guest_profile)
+    await render_12houses_menu(call.message, call.from_user.id, state, edit=True)
+
+
 @router.callback_query(F.data.startswith("h12_resume:"))
 async def cb_12_resume(call: CallbackQuery) -> None:
     reading_id = int(call.data.split(":")[1])
@@ -1105,29 +1211,24 @@ async def cb_12_resume(call: CallbackQuery) -> None:
         next_step, label = "s4", "➡️ Открыть Этап 4 (Дома 10–12)"
     else:
         next_step, label = "s5", "✨ Открыть Финал: Главное по раскладу"
-    await call.message.edit_text(f"Возвращаемся к твоему раскладу («{reading['period_or_query']}»). Нажми кнопку ниже, чтобы продолжить:", reply_markup=kb_next_stage(reading_id, next_step, label))
+    await call.message.edit_text(
+        f"Возвращаемся к твоему раскладу («{reading['period_or_query']}»). Нажми кнопку ниже, чтобы продолжить:",
+        reply_markup=kb_next_stage(reading_id, next_step, label),
+    )
 
 
 @router.callback_query(F.data.startswith("h12_mode:"))
 async def cb_12_mode(call: CallbackQuery, state: FSMContext) -> None:
     mode = call.data.split(":", 1)[1]
-    if mode == "period":
-        await call.message.edit_text("На какой отрезок времени делаем срез?", reply_markup=kb_periods())
-    elif mode == "purpose":
-        await initiate_12_payment_or_start(call.message, call.from_user.id, "purpose", "Предназначение, самореализация и финансовый рост", edit=True)
-    elif mode == "love":
-        await initiate_12_payment_or_start(call.message, call.from_user.id, "love", "Любовь: поиск своего человека и выход из одиночества", edit=True)
-    elif mode == "negativity":
-        await initiate_12_payment_or_start(call.message, call.from_user.id, "negativity", "Проверка на негатив, страхи и восстановление опоры", edit=True)
-    else:
+    await state.update_data(selected_mode=mode, custom_situation="")
+    if mode == "situation":
         await state.set_state(BotStates.waiting_situation)
-        await call.message.edit_text("Опиши свою ситуацию одним текстовым сообщением: что сейчас происходит, в чём главный затык и какой результат хочешь получить.\n\n(Голосовые не принимаются — пиши текстом).")
-
-
-@router.callback_query(F.data.startswith("h12_per:"))
-async def cb_12_period_chosen(call: CallbackQuery) -> None:
-    period = call.data.split(":", 1)[1]
-    await initiate_12_payment_or_start(call.message, call.from_user.id, "period", period, edit=True)
+        await call.message.edit_text(
+            "Опиши ситуацию одним текстовым сообщением: что сейчас происходит, в чём главный затык и какой результат хочешь получить.\n\n"
+            "(Голосовые не принимаются — пиши текстом)."
+        )
+        return
+    await call.message.edit_text("На какой горизонт времени делаем разбор и тактику?", reply_markup=kb_periods())
 
 
 @router.message(BotStates.waiting_situation)
@@ -1136,24 +1237,54 @@ async def msg_12_situation(message: Message, state: FSMContext) -> None:
         await message.answer("Пожалуйста, опиши ситуацию текстом (голосовые не обрабатываются).")
         return
     query_text = message.text.strip()[:1200]
-    await state.clear()
-    await initiate_12_payment_or_start(message, message.from_user.id, "situation", query_text, edit=False)
+    await state.update_data(selected_mode="situation", custom_situation=query_text)
+    await state.set_state(None)
+    await message.answer("На какой горизонт времени разбираем эту ситуацию и строим тактику?", reply_markup=kb_periods())
 
 
-PENDING_QUERIES: Dict[int, Tuple[str, str]] = {}
+@router.callback_query(F.data.startswith("h12_per:"))
+async def cb_12_period_chosen(call: CallbackQuery, state: FSMContext) -> None:
+    period = call.data.split(":", 1)[1]
+    data = await state.get_data()
+    mode = data.get("selected_mode", "period")
+    sit = data.get("custom_situation", "")
+    guest = data.get("guest_profile")
+    mode_labels = {
+        "period": period,
+        "purpose": f"Предназначение и деньги ({period})",
+        "love": f"Любовь и поиск пары ({period})",
+        "negativity": f"Проверка на негатив и опора ({period})",
+        "situation": f"Ситуация: {sit} | Горизонт: {period}",
+    }
+    period_or_query = mode_labels.get(mode, period)
+    await initiate_12_payment_or_start(call.message, call.from_user.id, mode, period_or_query, edit=True, guest_profile=guest)
 
 
-async def initiate_12_payment_or_start(target_msg: Message, user_id: int, mode: str, period_or_query: str, edit: bool) -> None:
+PENDING_QUERIES: Dict[int, Tuple[str, str, Optional[Dict[str, str]]]] = {}
+
+
+async def initiate_12_payment_or_start(
+    target_msg: Message,
+    user_id: int,
+    mode: str,
+    period_or_query: str,
+    edit: bool,
+    guest_profile: Optional[Dict[str, str]] = None,
+) -> None:
     if user_id in ADMIN_IDS:
-        wait_msg = await target_msg.edit_text("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.") if edit else await target_msg.answer("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.")
-        await start_12_reading_execution(wait_msg, user_id, mode, period_or_query)
+        wait_msg = (
+            await target_msg.edit_text("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.")
+            if edit
+            else await target_msg.answer("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.")
+        )
+        await start_12_reading_execution(wait_msg, user_id, mode, period_or_query, guest_profile=guest_profile)
         return
-    PENDING_QUERIES[user_id] = (mode, period_or_query)
+    PENDING_QUERIES[user_id] = (mode, period_or_query, guest_profile)
     if edit:
         await target_msg.delete()
     await target_msg.answer_invoice(
         title="Большой 12-домный расклад Таро",
-        description="12 домов + доп. карты в проблемные узлы + 2 уточняющих вопроса + расширенный PDF-гайд.",
+        description="12 домов + доп. карты в проблемные узлы + 2 уточняющих вопроса + PDF-гайд.",
         payload="pay_12houses",
         currency="XTR",
         prices=[LabeledPrice(label="12 домов Таро", amount=PRICE_12_HOUSES)],
@@ -1168,9 +1299,26 @@ async def on_pre_checkout(pre_checkout: PreCheckoutQuery) -> None:
 @router.message(F.successful_payment)
 async def on_successful_payment(message: Message) -> None:
     uid = message.from_user.id
-    mode, pq = PENDING_QUERIES.pop(uid, ("period", "Ближайшие 3 месяца"))
+    mode, pq, guest_profile = PENDING_QUERIES.pop(uid, ("period", "Ближайшие 3 месяца", None))
     wait_msg = await message.answer("✅ Оплата принята! Тасую колоду и собираю Первый этап (Дома 1–3)...")
-    await start_12_reading_execution(wait_msg, uid, mode, pq)
+    await start_12_reading_execution(wait_msg, uid, mode, pq, guest_profile=guest_profile)
+
+
+async def start_12_reading_execution(
+    status_msg: Message,
+    user_id: int,
+    mode: str,
+    period_or_query: str,
+    guest_profile: Optional[Dict[str, str]] = None,
+) -> None:
+    user = get_user(user_id)
+    spread = draw_12_houses_spread(mode)
+    reading_id = create_reading(user_id, "12houses", mode, period_or_query, spread, target_profile=guest_profile)
+    reading = get_reading(reading_id)
+    prompt = build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)")
+    text = await ask_ai(prompt, max_tokens=2000)
+    save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
+    await send_or_edit_long(status_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
 
 
 async def start_12_reading_execution(status_msg: Message, user_id: int, mode: str, period_or_query: str) -> None:
