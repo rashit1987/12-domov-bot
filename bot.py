@@ -867,13 +867,14 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         pdf.cell(0, 6, f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}", new_x="LMARGIN", new_y="NEXT")
 
     pdf.ln(6)
-    pdf.set_font("CustomSans", size=11)
     for para in clean_body.split("\n"):
         line = para.strip()
         if not line:
             pdf.ln(4)
         else:
-            pdf.multi_cell(0, 6, line)
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(pdf.epw, 6, line)
+
 
     pdf.ln(6)
     pdf.set_font("CustomSans", size=9)
