@@ -316,22 +316,23 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
         dignity = get_major_house_dignity(card, h_num)
 
         cid = int(card["code"].split("_")[1]) if card["arcana_type"] == "Старший" else -1
+        soft_majors = {1, 3, 4, 6, 8, 10, 14, 17, 19, 21}
         tension = 0
         if is_rev:
-            tension += 2
+            tension += 1 if cid in soft_majors else 2
         if cid in HEAVY_MAJOR_ALWAYS:
-            tension += 4
+            tension += 5
         elif cid in HEAVY_MAJOR_REV_ONLY and is_rev:
-            tension += 3
+            tension += 4
         if card["name"] in HEAVY_MINOR_ALWAYS:
-            tension += 3
+            tension += 4
         elif card["name"] in HEAVY_MINOR_REV_ONLY and is_rev:
-            tension += 2
-        if "Конфликт стихий" in el_rel:
+            tension += 3
+        if "Конфликт стихий" in el_rel and cid not in soft_majors:
             tension += 1
         if "ДИСКОМФОРТ" in dignity:
             tension += 2
-        if h_num in focus_houses.get(mode, set()):
+        if h_num in focus_houses.get(mode, set()) and cid not in soft_majors:
             tension += 1
 
         houses_data.append({
@@ -345,8 +346,14 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
         })
 
     sorted_by_tension = sorted(houses_data, key=lambda x: x["tension"], reverse=True)
-    problem_count = 3 if sorted_by_tension[2]["tension"] >= 3 else 2
-    problem_houses = sorted(sorted_by_tension[:problem_count], key=lambda x: x["house"])
+    real_heavy = [h for h in sorted_by_tension if h["tension"] >= 4]
+    if len(real_heavy) >= 3:
+        problem_houses = sorted(real_heavy[:3], key=lambda x: x["house"])
+    elif len(real_heavy) >= 1:
+        problem_houses = sorted(real_heavy, key=lambda x: x["house"])
+    else:
+        problem_houses = sorted(sorted_by_tension[:1], key=lambda x: x["house"])
+
 
     extra_idx = 12
     for ph in problem_houses:
@@ -627,7 +634,7 @@ async def ask_ai(user_prompt: str, max_tokens: int = 2400) -> str:
     return "Сейчас связь с потоком карт временно прервалась. Нажми кнопку ещё раз через пару секунд — твой расклад сохранён."
 
 
-def format_house_context(item: Dict[str, Any], user_gender: str) -> str:
+def format_house_context(item: Dict[str, Any], user_gender: str, user_zodiac: str = "", user_element: str = "") -> str:
     c = item["card"]
     hm = item["house_meta"]
     lines = [
@@ -641,9 +648,17 @@ def format_house_context(item: Dict[str, Any], user_gender: str) -> str:
     if item.get("dignity"):
         lines.append(f"Положение аркана в доме: {item['dignity']}.")
     if c.get("court_desc"):
+        same_el = bool(user_element and c["element"] == user_element)
+        el_hint = (
+            f"ВАЖНО: стихия карты ({c['element']}) совпадает со стихией знака клиента ({user_zodiac}, {user_element})! "
+            f"В первую очередь трактуй эту карту как внутреннее состояние, привычку или стиль поведения САМОГО клиента, "
+            f"и лишь как второй вариант — как похожего человека из окружения."
+            if same_el
+            else f"Определи по дому ({item['house']}) и контексту, кого показывает карта: внутреннюю роль самого клиента или человека из окружения."
+        )
         lines.append(
-            f"Характер придворной карты: {c['court_desc']}. "
-            f"Чётко определи по дому ({item['house']}) и полу клиента ({user_gender}), это сам клиент или конкретный человек из его жизни."
+            f"Характер придворной карты: {c['court_desc']}. {el_hint} "
+            f"ЗАПРЕЩЕНО категорично утверждать биологический пол персонажа («появится мужчина/женщина») — говори через тип характера и поведения."
         )
     return "\n".join(lines)
 
@@ -683,7 +698,10 @@ def build_houses_stage_prompt(
         f"- {k}: {v[:240]}..." for k, v in reading["stage_texts"].items()
     )
     houses_block = "\n\n".join(
-        format_house_context(next(h for h in spread["houses"] if h["house"] == hn), user["gender"])
+        format_house_context(
+            next(h for h in spread["houses"] if h["house"] == hn),
+            user["gender"], user["zodiac"], user["zodiac_element"]
+        )
         for hn in house_nums
     )
     time_rule = get_mode_instruction(reading["mode"], reading["period_or_query"])
@@ -811,7 +829,7 @@ def build_pdf_expand_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> st
     )
 
 
-def _wrap_pdf_lines(text: str, max_chars: int = 84) -> List[str]:
+def _wrap_pdf_lines(text: str, max_chars: int = 82) -> List[str]:
     out: List[str] = []
     for raw_para in text.split("\n"):
         para = "".join(ch for ch in raw_para if ord(ch) <= 0xFFFF).strip()
@@ -850,11 +868,11 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         header_lines.append(f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}")
 
     header_lines.append("")
-    all_lines = header_lines + _wrap_pdf_lines(full_text, 84) + [
+    all_lines = header_lines + _wrap_pdf_lines(full_text, 82) + [
         "",
         "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
     ]
-    pages_lines = [all_lines[i : i + 48] for i in range(0, len(all_lines), 48)] or [[""]]
+    pages_lines = [all_lines[i : i + 46] for i in range(0, len(all_lines), 46)] or [[""]]
     objects: List[bytes] = []
 
     def add_obj(data: bytes) -> int:
@@ -863,7 +881,28 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
     catalog_id = add_obj(b"<< /Type /Catalog /Pages 2 0 R >>")
     pages_id = add_obj(b"")
-    font_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    enc_diffs = (
+        "128 /afii10051 /afii10052 /quotesinglbase /afii10100 /quotedblbase /ellipsis /dagger /daggerdbl "
+        "/Euro /perthousand /afii10058 /guilsinglleft /afii10059 /afii10061 /afii10060 /afii10145 "
+        "/afii10099 /quoteleft /quoteright /quotedblleft /quotedblright /bullet /endash /emdash "
+        "/space /trademark /afii10106 /guilsinglright /afii10107 /afii10109 /afii10108 /afii10193 "
+        "/space /afii10062 /afii10110 /afii10057 /currency /afii10050 /brokenbar /section "
+        "/afii10023 /copyright /afii10053 /guillemotleft /logicalnot /hyphen /registered /afii10056 "
+        "/degree /plusminus /afii10055 /afii10103 /afii10098 /mu /paragraph /periodcentered "
+        "/afii10071 /numero /afii10101 /guillemotright /afii10105 /afii10054 /afii10102 /afii10104 "
+        "/afii10017 /afii10018 /afii10019 /afii10020 /afii10021 /afii10022 /afii10024 /afii10025 "
+        "/afii10026 /afii10027 /afii10028 /afii10029 /afii10030 /afii10031 /afii10032 /afii10033 "
+        "/afii10034 /afii10035 /afii10036 /afii10037 /afii10038 /afii10039 /afii10040 /afii10041 "
+        "/afii10042 /afii10043 /afii10044 /afii10045 /afii10046 /afii10047 /afii10048 /afii10049 "
+        "/afii10065 /afii10066 /afii10067 /afii10068 /afii10069 /afii10070 /afii10072 /afii10073 "
+        "/afii10074 /afii10075 /afii10076 /afii10077 /afii10078 /afii10079 /afii10080 /afii10081 "
+        "/afii10082 /afii10083 /afii10084 /afii10085 /afii10086 /afii10087 /afii10088 /afii10089 "
+        "/afii10090 /afii10091 /afii10092 /afii10093 /afii10094 /afii10095 /afii10096 /afii10097"
+    )
+    enc_id = add_obj(f"<< /Type /Encoding /Differences [{enc_diffs}] >>".encode("latin1"))
+    font_id = add_obj(
+        f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding {enc_id} 0 R >>".encode("latin1")
+    )
 
     page_ids: List[int] = []
     for p_lines in pages_lines:
@@ -893,10 +932,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         pdf.extend(f"{off:010d} 00000 n \n".encode("latin1"))
     pdf.extend(f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin1"))
     return bytes(pdf)
-class BotStates(StatesGroup):
-    waiting_name = State()
-    waiting_situation = State()
-    waiting_question = State()
 
 
 def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
