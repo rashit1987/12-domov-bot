@@ -949,9 +949,48 @@ def kb_12_mode(is_admin: bool) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text=f"🗓 Прогноз на период ({tag})", callback_data="h12_mode:period")],
             [InlineKeyboardButton(text=f"🎯 Разбор конкретной ситуации ({tag})", callback_data="h12_mode:situation")],
+            [InlineKeyboardButton(text="✏️ Изменить данные гадающего", callback_data="profile:reset")],
             [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
         ]
     )
+
+
+def split_telegram_text(text: str, limit: int = 3800) -> List[str]:
+    if len(text) <= limit:
+        return [text]
+    parts: List[str] = []
+    cur = ""
+    for para in text.split("\n\n"):
+        if len(cur) + len(para) + 2 <= limit:
+            cur = f"{cur}\n\n{para}".strip()
+        else:
+            if cur:
+                parts.append(cur)
+            if len(para) <= limit:
+                cur = para
+            else:
+                for i in range(0, len(para), limit):
+                    parts.append(para[i : i + limit])
+                cur = ""
+    if cur:
+        parts.append(cur)
+    return parts or [text[:limit]]
+
+
+async def send_or_edit_long(
+    target_msg: Message, text: str, reply_markup: Optional[InlineKeyboardMarkup] = None
+) -> None:
+    chunks = split_telegram_text(text)
+    await target_msg.edit_text(
+        chunks[0],
+        reply_markup=reply_markup if len(chunks) == 1 else None,
+    )
+    for idx in range(1, len(chunks)):
+        is_last = idx == len(chunks) - 1
+        await target_msg.answer(
+            chunks[idx],
+            reply_markup=reply_markup if is_last else None,
+        )
 
 
 def kb_periods() -> InlineKeyboardMarkup:
@@ -1191,10 +1230,11 @@ async def start_12_reading_execution(
     reading = get_reading(reading_id)
 
     prompt = build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)")
-    text = await ask_ai(prompt, max_tokens=2000)
+    text = await ask_ai(prompt, max_tokens=2400)
     save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
 
-    await status_msg.edit_text(
+    await send_or_edit_long(
+        status_msg,
         text,
         reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"),
     )
@@ -1215,32 +1255,32 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
 
     if step == "s2":
         prompt = build_houses_stage_prompt(user, reading, [4, 5, 6], "Этап 2. Семья, любовь и рабочий ритм (Дома 4–6)")
-        text = await ask_ai(prompt, max_tokens=2000)
+        text = await ask_ai(prompt, max_tokens=2400)
         save_stage_text(reading_id, "Этап 2 (Дома 4–6)", text)
-        await wait_msg.edit_text(text, reply_markup=kb_next_stage(reading_id, "s3", "➡️ Открыть Этап 3 (Дома 7–9)"))
+        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "➡️ Открыть Этап 3 (Дома 7–9)"))
 
     elif step == "s3":
         prompt = build_houses_stage_prompt(user, reading, [7, 8, 9], "Этап 3. Партнёрство, кризисы и масштаб (Дома 7–9)")
-        text = await ask_ai(prompt, max_tokens=2000)
+        text = await ask_ai(prompt, max_tokens=2400)
         save_stage_text(reading_id, "Этап 3 (Дома 7–9)", text)
-        await wait_msg.edit_text(text, reply_markup=kb_next_stage(reading_id, "s4", "➡️ Открыть Этап 4 (Дома 10–12)"))
+        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "➡️ Открыть Этап 4 (Дома 10–12)"))
 
     elif step == "s4":
         prompt = build_houses_stage_prompt(user, reading, [10, 11, 12], "Этап 4. Карьера, планы и подсознание (Дома 10–12)")
-        text = await ask_ai(prompt, max_tokens=2000)
+        text = await ask_ai(prompt, max_tokens=2400)
         save_stage_text(reading_id, "Этап 4 (Дома 10–12)", text)
-        await wait_msg.edit_text(text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Проблемные узлы, Сферы и Геометрию"))
+        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Проблемные узлы, Сферы и Геометрию"))
 
     elif step == "s5":
-        text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2600)
+        text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2800)
         save_stage_text(reading_id, "Этап 5А (Узлы, Сферы, Риски и Квинтэссенция)", text_5a)
-        await wait_msg.edit_text(text_5a)
+        await send_or_edit_long(wait_msg, text_5a)
 
         wait_5b = await call.message.answer("🧭 Собираю глубинную геометрию круга (стихии, тригоны, кресты и полусферы)...")
         reading = get_reading(reading_id)
-        text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=2400)
+        text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=2600)
         save_stage_text(reading_id, "Этап 5Б (Геометрия круга)", text_5b)
-        await wait_5b.edit_text(text_5b)
+        await send_or_edit_long(wait_5b, text_5b)
 
         await call.message.answer(
             "У тебя осталось 2 уточняющих вопроса по этому раскладу. Мы можем заглянуть глубже в любую сферу из твоих 12 домов — например, спросить:\n"
@@ -1251,6 +1291,36 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
             "Когда задашь вопросы (или сразу, если всё понятно), нажми кнопку ниже, чтобы скачать расширенную именную PDF-книгу со всеми разборами и советами:",
             reply_markup=kb_final_actions(reading_id, 2),
         )
+
+
+@router.message(BotStates.waiting_question)
+async def msg_12_question_answer(message: Message, state: FSMContext) -> None:
+    if not message.text:
+        await message.answer("Напиши вопрос текстом, пожалуйста.")
+        return
+    data = await state.get_data()
+    reading_id = data.get("reading_id")
+    await state.clear()
+
+    reading = get_reading(reading_id)
+    user = get_user(message.from_user.id)
+    if not reading or not user or reading["questions_left"] <= 0:
+        await message.answer("Этот расклад уже закрыт для вопросов.", reply_markup=kb_main_menu())
+        return
+
+    q_text = message.text.strip()[:800]
+    wait_msg = await message.answer("🔍 Смотрю по твоим домам и картам...")
+    answer_text = await ask_ai(build_qa_prompt(user, reading, q_text), max_tokens=2000)
+
+    new_left = reading["questions_left"] - 1
+    save_qa_entry(reading_id, q_text, answer_text, new_left)
+    save_pdf_expanded_text(reading_id, "")
+
+    await send_or_edit_long(
+        wait_msg,
+        answer_text,
+        reply_markup=kb_final_actions(reading_id, new_left),
+    )
 
 
 @router.callback_query(F.data.startswith("h12_ask:"))
