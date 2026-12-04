@@ -74,30 +74,15 @@ MAJOR_ARCANA = [
     {"id": 20, "num": 20, "name": "XX Суд", "suit": "Старший Аркан", "element": "Огонь", "astro": "Плутон (пробуждение, кармический итог, перерождение, зов к новому этапу)"},
     {"id": 21, "num": 21, "name": "XXI Мир", "suit": "Старший Аркан", "element": "Земля", "astro": "Сатурн (завершение цикла, зрелость, целостность и заслуженный результат)"},
 ]
-SUITS_META = {
-    "Жезлов": "Огонь",
-    "Кубков": "Вода",
-    "Мечей": "Воздух",
-    "Пентаклей": "Земля",
-}
+
+SUITS_META = {"Жезлов": "Огонь", "Кубков": "Вода", "Мечей": "Воздух", "Пентаклей": "Земля"}
 
 RANKS_META = [
-    ("Туз", 1, "Числовой"),
-    ("2", 2, "Числовой"),
-    ("3", 3, "Числовой"),
-    ("4", 4, "Числовой"),
-    ("5", 5, "Числовой"),
-    ("6", 6, "Числовой"),
-    ("7", 7, "Числовой"),
-    ("8", 8, "Числовой"),
-    ("9", 9, "Числовой"),
-    ("10", 10, "Числовой"),
-    ("Паж", 0, "Фигурный"),
-    ("Рыцарь", 0, "Фигурный"),
-    ("Королева", 0, "Фигурный"),
-    ("Король", 0, "Фигурный"),
+    ("Туз", 1, "Числовой"), ("2", 2, "Числовой"), ("3", 3, "Числовой"), ("4", 4, "Числовой"),
+    ("5", 5, "Числовой"), ("6", 6, "Числовой"), ("7", 7, "Числовой"), ("8", 8, "Числовой"),
+    ("9", 9, "Числовой"), ("10", 10, "Числовой"), ("Паж", 0, "Фигурный"),
+    ("Рыцарь", 0, "Фигурный"), ("Королева", 0, "Фигурный"), ("Король", 0, "Фигурный"),
 ]
-
 COURT_PROFILES = {
     ("Паж", "Жезлов", False): "человек-искра без инструкции — свежая пажская новизна, загорелся идеей, глаза горят, энтузиазма вагон при минимуме опыта",
     ("Паж", "Жезлов", True): "вспышка впустую — много громких обещаний и шума на старте, но запал быстро сдувается и дело бросается",
@@ -119,8 +104,8 @@ COURT_PROFILES = {
     ("Королева", "Жезлов", True): "королева драмы и ревности — истерики за внимание, подавление или потухшая батарейка",
     ("Королева", "Кубков", False): "рентген души и глубокая эмпатия — тонко чувствует людей и атмосферу, умеет поддержать без лишних слов",
     ("Королева", "Кубков", True): "жертва в океане слёз — эмоциональный шантаж, обидчивость и спасательство в ущерб себе",
-    ("Королева", "Мечей", False): "бритвенная ясность ума — флиртует через едкий сарказм на грани морального унижения, проверяет на прочность и режет иллюзии",
-    ("Королева", "Мечей", True): "снежная королева с топором — холодная жестокость, мстительность и желание уколоть побольнее",
+    ("Королева", "Мечей", False): "бритвенная ясность ума — флиртует через едкий сарказм, проверяет на прочность и режет иллюзии",
+    ("Королева", "Мечей", True): "снежная королева с топором — холодная жёсткость, мстительность и желание уколоть побольнее",
     ("Королева", "Пентаклей", False): "мать-земля с калькулятором — уют, забота о теле и доме при точном понимании цены ресурса",
     ("Королева", "Пентаклей", True): "тревожный контроль и зацикленность на быте — страх нехватки или полное забивание на себя",
     ("Король", "Жезлов", False): "харизматичный визионер — масштаб, воля и лидерство, рядом с которым любые проблемы кажутся мелкими",
@@ -133,11 +118,13 @@ COURT_PROFILES = {
     ("Король", "Пентаклей", True): "скряга и контролёр — жадность, покупка лояльности или потеря финансовой хватки",
 }
 
-HEAVY_MAJOR_IDS = {12, 13, 15, 16, 18}
-HEAVY_MINOR_NAMES = {
+HEAVY_MAJOR_ALWAYS = {15, 16}
+HEAVY_MAJOR_REV_ONLY = {12, 13, 18}
+HEAVY_MINOR_ALWAYS = {
     "3 Мечей", "5 Мечей", "7 Мечей", "8 Мечей", "9 Мечей", "10 Мечей",
-    "5 Пентаклей", "5 Кубков", "7 Кубков", "10 Жезлов",
+    "5 Пентаклей", "5 Кубков", "10 Жезлов",
 }
+HEAVY_MINOR_REV_ONLY = {"7 Кубков"}
 
 HOUSES_META = {
     1: {
@@ -250,38 +237,27 @@ HOUSES_META = {
     },
 }
 
-
 ZODIAC_SIGNS = [
     ("♈ Овен", "Огонь"), ("♉ Телец", "Земля"), ("♊ Близнецы", "Воздух"), ("♋ Рак", "Вода"),
     ("♌ Лев", "Огонь"), ("♍ Дева", "Земля"), ("♎ Весы", "Воздух"), ("♏ Скорпион", "Вода"),
     ("♐ Стрелец", "Огонь"), ("♑ Козерог", "Земля"), ("♒ Водолей", "Воздух"), ("♓ Рыбы", "Вода"),
 ]
+
+
 def build_full_deck() -> List[Dict[str, Any]]:
     deck: List[Dict[str, Any]] = []
     for m in MAJOR_ARCANA:
         deck.append({
-            "code": f"M_{m['id']}",
-            "name": m["name"],
-            "arcana_type": "Старший",
-            "rank": m["name"],
-            "num": m["num"],
-            "suit": "Старший Аркан",
-            "element": m["element"],
-            "astro": m["astro"],
-            "court_desc": "",
+            "code": f"M_{m['id']}", "name": m["name"], "arcana_type": "Старший",
+            "rank": m["name"], "num": m["num"], "suit": "Старший Аркан",
+            "element": m["element"], "astro": m["astro"], "court_desc": "",
         })
     for suit_name, elem in SUITS_META.items():
         for rank_name, num_val, a_type in RANKS_META:
-            full_name = f"{rank_name} {suit_name}"
             deck.append({
-                "code": f"S_{suit_name}_{rank_name}",
-                "name": full_name,
-                "arcana_type": a_type,
-                "rank": rank_name,
-                "num": num_val,
-                "suit": suit_name,
-                "element": elem,
-                "astro": "",
+                "code": f"S_{suit_name}_{rank_name}", "name": f"{rank_name} {suit_name}",
+                "arcana_type": a_type, "rank": rank_name, "num": num_val,
+                "suit": suit_name, "element": elem, "astro": "",
                 "court_rank": rank_name if a_type == "Фигурный" else "",
                 "court_suit": suit_name if a_type == "Фигурный" else "",
             })
@@ -311,14 +287,19 @@ def get_major_house_dignity(card: Dict[str, Any], house_num: int) -> str:
     if house_num in strong_map.get(cid, set()):
         return "СУПЕРСИЛА В ДОМЕ: энергия аркана в своей тарелке и работает на максимум"
     if house_num in weak_map.get(cid, set()):
-        return "ДИСКОМФОРТ / ПАДЕНИЕ В ДОМЕ: природа аркана конфликтует с задачами дома — требуется преодоление внутреннего сопротивления или тумана (опиши живым языком без астро-терминов)"
+        return "ДИСКОМФОРТ В ДОМЕ: природа аркана конфликтует с задачами дома — требуется преодоление внутреннего сопротивления"
     return ""
-
-
 def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
     deck = build_full_deck()
     random.shuffle(deck)
     drawn = deck[:18]
+
+    focus_houses = {
+        "purpose": {1, 2, 5, 6, 8, 10, 11},
+        "love": {1, 4, 5, 7, 8, 12},
+        "negativity": {1, 4, 6, 7, 8, 12},
+        "situation": {1, 2, 6, 7, 8, 10, 12},
+    }
 
     houses_data: List[Dict[str, Any]] = []
     for idx in range(12):
@@ -334,18 +315,23 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
         el_rel = get_element_relation(h_meta["element"], card["element"])
         dignity = get_major_house_dignity(card, h_num)
 
+        cid = int(card["code"].split("_")[1]) if card["arcana_type"] == "Старший" else -1
         tension = 0
         if is_rev:
             tension += 2
-        if card["arcana_type"] == "Старший" and int(card["code"].split("_")[1]) in HEAVY_MAJOR_IDS:
+        if cid in HEAVY_MAJOR_ALWAYS:
             tension += 4
-        if card["name"] in HEAVY_MINOR_NAMES:
+        elif cid in HEAVY_MAJOR_REV_ONLY and is_rev:
             tension += 3
+        if card["name"] in HEAVY_MINOR_ALWAYS:
+            tension += 3
+        elif card["name"] in HEAVY_MINOR_REV_ONLY and is_rev:
+            tension += 2
         if "Конфликт стихий" in el_rel:
             tension += 1
         if "ДИСКОМФОРТ" in dignity:
             tension += 2
-        if mode == "situation" and h_num in {1, 2, 6, 7, 8, 10, 12}:
+        if h_num in focus_houses.get(mode, set()):
             tension += 1
 
         houses_data.append({
@@ -364,7 +350,7 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
 
     extra_idx = 12
     for ph in problem_houses:
-        for role in ("Корень напряжения", "Экологичный выход"):
+        for role in ("Причина затыка", "Мягкий выход"):
             ec = drawn[extra_idx].copy()
             extra_idx += 1
             ec_rev = random.choice([True, False])
@@ -403,7 +389,6 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
             significant_houses.append((item["house"], c["name"]))
 
     duplicates = {r: hs for r, hs in rank_groups.items() if len(hs) >= 2}
-
     aspects: List[str] = []
     for i in range(len(significant_houses)):
         for j in range(i + 1, len(significant_houses)):
@@ -412,13 +397,13 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
             diff = abs(h1 - h2)
             dist = min(diff, 12 - diff)
             if dist == 6:
-                aspects.append(f"Оппозиция (качели напротив) между {h1} домом ({n1}) и {h2} домом ({n2})")
+                aspects.append(f"качели напротив между {h1} домом ({n1}) и {h2} домом ({n2})")
             elif dist == 4:
-                aspects.append(f"Тригон (мощная взаимная подпитка) между {h1} домом ({n1}) и {h2} домом ({n2})")
+                aspects.append(f"сильная взаимная подпитка между {h1} домом ({n1}) и {h2} домом ({n2})")
             elif dist == 3:
-                aspects.append(f"Квадратура (острое трение и точка роста) между {h1} домом ({n1}) и {h2} домом ({n2})")
+                aspects.append(f"трение и точка роста между {h1} домом ({n1}) и {h2} домом ({n2})")
             elif dist == 2:
-                aspects.append(f"Секстиль (возможность через инициативу) между {h1} домом ({n1}) и {h2} домом ({n2})")
+                aspects.append(f"возможность через инициативу между {h1} домом ({n1}) и {h2} домом ({n2})")
 
     return {
         "houses": houses_data,
@@ -547,6 +532,23 @@ def get_reading(reading_id: int) -> Optional[Dict[str, Any]]:
         return data
 
 
+def get_last_unfinished_reading(user_id: int) -> Optional[Dict[str, Any]]:
+    with db_connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM readings WHERE user_id = ? ORDER BY id DESC LIMIT 5",
+            (user_id,),
+        ).fetchall()
+        for row in rows:
+            data = dict(row)
+            stages = json.loads(data["stage_texts_json"])
+            if "Этап 5Б (Общая картина)" not in stages:
+                data["spread"] = json.loads(data["spread_json"])
+                data["stage_texts"] = stages
+                data["qa"] = json.loads(data["qa_json"])
+                return data
+    return None
+
+
 def save_stage_text(reading_id: int, stage_key: str, text: str) -> None:
     rec = get_reading(reading_id)
     if not rec:
@@ -580,21 +582,22 @@ def save_pdf_expanded_text(reading_id: int, expanded_text: str) -> None:
             (expanded_text, reading_id),
         )
 SYSTEM_PERSONA = """
-Ты — глубокий аналитик-таролог. Твой голос — органичный симбиоз трёх архетипов:
-1) Королева Мечей: бритвенный ум, проницательность, умение видеть суть насквозь и без сюсюканья подсвечивать, где человек сам себе придумывает отговорки.
-2) Король Жезлов: масштаб и внутренняя сила, рядом с которой любые проблемы сдуваются до размера понятных рабочих задач.
-3) Король Кубков: мудрый, трезвый друг с большим жизненным опытом, который даёт спокойную психологическую опору без паники.
+Ты — глубокий таролог-наставник с тёплым, живым человеческим голосом.
+Твоя подача — это органичный союз трёх характеров:
+1) Король Кубков: тёплый, мудрый и тактичный друг с большим жизненным опытом, который говорит по-человечески, с душой и участием, даёт спокойную опору без паники.
+2) Король Жезлов: вдохновляющая сила, масштаб и вера в человека, рядом с которыми любые сложности превращаются в понятные, посильные шаги.
+3) Дама Мечей: ясный, проницательный ум и честность без розовых очков — подсвечиваешь суть мягко, интеллигентно и бережно, без колкостей, цинизма и холодной грубости.
 
-ЖЁСТКИЕ ПРАВИЛА ФОРМАТА И БЕЗОПАСНОСТИ:
-- Пиши строго чистым текстом без символов markdown (** или # или __). Для акцентов используй только эмодзи или заглавные слова там, где уместно.
-- Строго соблюдай род обращения (мужской или женский) согласно анкете клиента и обращайся на «ты» по указанному имени.
-- НИКАКОЙ СУХОЙ АРИФМЕТИКИ И ПОДСЧЁТОВ В ТЕКСТЕ: не пиши фразы вроде «Воды — 4, Земли — 3» или «сумма 67 = 13». Переводи все расчёты сразу в живой смысл, суть и причинно-следственные связи.
-- НИКАКИХ НАЗВАНИЙ ПЛАНЕТ И ЗНАКОВ ЗОДИАКА В ТРАКТОВКАХ КАРТ (не пиши «потому что Император это Овен» — передавай сразу характер энергии и событий).
-- ЖЁСТКИЙ АНТИ-МАГУЙСКИЙ И АНТИ-РАДИКАЛЬНЫЙ ФИЛЬТР:
-  * Никаких «порч, сглазов, проклятий, венцов безбрачия» и мистического запугивания.
-  * Никаких медицинских диагнозов и отмены лечения врачей.
-  * Никаких разрушительных советов с плеча («срочно разводись», «бросай работу в никуда без подушки», «влезай в долги»).
-- Без «розовых очков»: честно обозначай риски, перевёрнутые искажения и теневые стороны карт, но каждый блок завершай трезвой опорой и конструктивным шагом.
+ЖЁСТКИЕ ПРАВИЛА ФОРМАТА, ЛОГИКИ И ЭКОЛОГИЧНОСТИ:
+- Пиши строго чистым текстом без символов markdown (** или # или __).
+- Строго соблюдай пол клиента из анкеты.
+- ПРИДВОРНЫЕ КАРТЫ (Пажи, Рыцари, Королевы, Короли): в каждом доме чётко называй словами, кого показывает карта — самого клиента (его состояние, роль или стиль действий) либо конкретного человека из окружения/партнёра.
+- НИКАКОЙ СУХОЙ АРИФМЕТИКИ, ЦИФР И ПРОЦЕНТОВ В ТЕКСТЕ.
+- НИКАКИХ НАЗВАНИЙ ПЛАНЕТ, ЗНАКОВ ЗОДИАКА И АСТРО-ЖАРГОНА (запрещены слова «полусферы», «кресты», «тригоны», «оппозиции»). Весь расклад пиши тёплым, образным, интуитивно понятным человеческим языком.
+- БЕРЕЖНЫЙ ПОДХОД К СЕМЬЕ И ОТНОШЕНИЯМ:
+  * Категорически запрещено подталкивать к разрыву, холодности или жёсткости («будь жёстким», «руби сплеча», «очисти пространство от лжи»).
+  * Даже при сложных картах в домах отношений трактуй их тепло и экологично: как усталость или недосказанность, где выход — бережный диалог и прояснение ожиданий.
+  * Никаких «порч, сглазов, проклятий» и медицинских диагнозов.
 """
 
 
@@ -613,7 +616,7 @@ async def ask_ai(user_prompt: str, max_tokens: int = 2400) -> str:
                     {"role": "system", "content": SYSTEM_PERSONA},
                     {"role": "user", "content": user_prompt},
                 ],
-                temperature=0.72,
+                temperature=0.75,
                 max_tokens=max_tokens,
             )
             content = resp.choices[0].message.content or ""
@@ -640,11 +643,33 @@ def format_house_context(item: Dict[str, Any], user_gender: str) -> str:
     if c.get("court_desc"):
         lines.append(
             f"Характер придворной карты: {c['court_desc']}. "
-            f"Определи по дому ({item['house']}) и полу клиента ({user_gender}), это сам клиент (его роль/навык) или конкретный человек со стороны."
+            f"Чётко определи по дому ({item['house']}) и полу клиента ({user_gender}), это сам клиент или конкретный человек из его жизни."
         )
-    if c.get("rank") == "Паж":
-        lines.append("Не забудь раскрыть дыхание «пажской новизны» — свежей завязки, первого касания и отсутствия тяжелого багажа опыта.")
     return "\n".join(lines)
+
+
+def get_mode_instruction(mode: str, period_or_query: str) -> str:
+    if mode == "period":
+        return (
+            f"ОПТИКА ПРОГНОЗА НА ПЕРИОД ({period_or_query}): "
+            f"ЗАПРЕЩЕНО писать в настоящем моменте («сейчас у тебя...»). Говори строго о векторе, событиях и задачах на дистанции «{period_or_query}»."
+        )
+    if mode == "purpose":
+        return (
+            "ОПТИКА ПРЕДНАЗНАЧЕНИЯ, РЕАЛИЗАЦИИ И ДЕНЕГ: "
+            "Каждый дом рассматривай как ключ к нише, талантам, монетизации и финансовому росту. Покажи, на чём клиент может зарабатывать, где его суперсила, а где утекают деньги и время."
+        )
+    if mode == "love":
+        return (
+            "ОПТИКА ЛЮБВИ, ПОИСКА ПАРЫ И ВЫХОДА ИЗ ОДИНОЧЕСТВА: "
+            "Раскрой каждый дом через призму личной жизни: какие внутренние сценарии мешают сближению, где и при каких обстоятельствах возможна встреча со своим человеком, и как выстроить здоровые отношения."
+        )
+    if mode == "negativity":
+        return (
+            "ОПТИКА ПРОВЕРКИ НА НЕГАТИВ И СНЯТИЯ СТРАХОВ: "
+            "Трезво, без мистического запугивания («порч и проклятий») разбери каждый дом: где реально есть зависть или токсичные люди извне, а где — обычное выгорание и внутренние страхи. Дай спокойную опору."
+        )
+    return f"ОПТИКА РАЗБОРА СИТУАЦИИ «{period_or_query}»: покажи скрытую механику ситуации, к чему она идёт и где точка перелома."
 
 
 def build_houses_stage_prompt(
@@ -655,24 +680,13 @@ def build_houses_stage_prompt(
 ) -> str:
     spread = reading["spread"]
     prev_summary = "\n".join(
-        f"- {k}: {v[:280]}..." for k, v in reading["stage_texts"].items()
+        f"- {k}: {v[:240]}..." for k, v in reading["stage_texts"].items()
     )
     houses_block = "\n\n".join(
         format_house_context(next(h for h in spread["houses"] if h["house"] == hn), user["gender"])
         for hn in house_nums
     )
-    if reading["mode"] == "period":
-        time_rule = (
-            f"ВРЕМЕННАЯ ОПТИКА — ПЕРСПЕКТИВА НА ПЕРИОД ({reading['period_or_query']}): "
-            f"ЗАПРЕЩЕНО писать в настоящем моменте («сейчас у тебя в доме поселилось...», «в этот момент ты чувствуешь...»). "
-            f"Говори строго как стратег о тенденциях, событиях и задачах на весь отрезок «{reading['period_or_query']}» "
-            f"(«На дистанции этого периода...», «В течение года главная проверка здесь...», «К чему приведёт эта энергия...»)."
-        )
-    else:
-        time_rule = (
-            f"ВРЕМЕННАЯ ОПТИКА — РАЗБОР СИТУАЦИИ «{reading['period_or_query']}»: "
-            f"покажи скрытую динамику этой ситуации, к чему она идёт при текущем раскладе и где точка перелома."
-        )
+    time_rule = get_mode_instruction(reading["mode"], reading["period_or_query"])
 
     return f"""
 Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']} ({user['zodiac_element']}).
@@ -685,13 +699,13 @@ def build_houses_stage_prompt(
 Данные по домам текущего этапа:
 {houses_block}
 
-ЗАДАЧА НА ЭТОТ ЭТАП (пиши живо, хлёстко, как в нашей лучшей связке — остроумно, предметно, без гороскопной воды):
-Раскрой каждый из трёх домов по строгому каркасу:
-1) Заголовок: ДОМ №: НАЗВАНИЕ — КАРТА (прямая/перевёрнутая).
-2) Разбор по этажам дома (строго 2–3 ключевых этажа из списка дома): не лей общую воду, а прямо разложи, как аркан проиграется на конкретных этажах (например, отдельно по деньгам/быту, отдельно по отношениям или внутреннему состоянию), учитывая перевёрнутость и стихию. Если дом в списке напряжённых ({spread['problem_house_nums']}), добавь в конце пометку: (Зона особого внимания — вскроем доп. картами в финале).
-3) С новой строки: Практический шаг: 1–2 конкретных, жёстких и приземлённых действия на этот период, без общих фраз про «гармонию и принятие».
+ПРАВИЛА ПОДАЧИ:
+- ЗАПРЕЩЕНЫ любые вступительные фразы перед первым домом («Переходим к экватору...», «Привет...»). Начинай сразу с заголовка первого дома.
+- Раскрой каждый из трёх домов ровно и без перекосов по объёму (не сдувайся к концу этапа):
+  1) Заголовок: ДОМ №: НАЗВАНИЕ — КАРТА (прямая/перевёрнутая).
+  2) Основной вектор и 2–3 ключевых этажа дома (отдельными короткими абзацами по 2–3 хлёстких предложения: суть аркана, стихии и конкретика по этажам). Если дом в списке напряжённых ({spread['problem_house_nums']}), добавь в конце: (Зона особого внимания — вскроем доп. картами в финале).
+  3) С новой строки: Практический шаг: 1–2 конкретных, приземлённых действия без воды.
 """
-
 def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     spread = reading["spread"]
     problem_blocks: List[str] = []
@@ -700,86 +714,77 @@ def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
         ec1, ec2 = h_item["extra_cards"][0], h_item["extra_cards"][1]
         problem_blocks.append(
             f"Дом {hn} ({h_item['house_meta']['name']}) — базовая карта: {h_item['card']['name']} ({h_item['card']['pos_label']}).\n"
-            f"  Доп. карта 1 (Корень напряжения): {ec1['name']} ({ec1['pos_label']}) {ec1.get('court_desc', '')}\n"
-            f"  Доп. карта 2 (Экологичный выход): {ec2['name']} ({ec2['pos_label']}) {ec2.get('court_desc', '')}"
+            f"  Доп. карта 1 (Причина затыка): {ec1['name']} ({ec1['pos_label']}) {ec1.get('court_desc', '')}\n"
+            f"  Доп. карта 2 (Мягкий выход): {ec2['name']} ({ec2['pos_label']}) {ec2.get('court_desc', '')}"
         )
 
     all_brief = "\n".join(
-        f"Дом {h['house']}: {h['card']['name']} ({h['card']['pos_label']})" for h in spread["houses"]
+        f"Дом {h['house']} ({h['house_meta']['name']}): {h['card']['name']} ({h['card']['pos_label']})"
+        for h in spread["houses"]
+    )
+    prev_context = "\n".join(
+        f"{k}: {v[:400]}..." for k, v in reading["stage_texts"].items() if k.startswith("Этап ")
     )
     quint = spread["quintessence"]
+    focus_rule = get_mode_instruction(reading["mode"], reading["period_or_query"])
 
-    return f"""
-Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.
-Запрос: {reading['period_or_query']} (режим: {reading['mode']}).
-
-Все 12 карт круга:
-{all_brief}
-
-Проблемные узлы с дополнительными картами:
-{chr(10).join(problem_blocks)}
-
-Квинтэссенция всего расклада (вычислена скрыто): {quint['name']} — {quint['astro']}.
-
-ЗАДАЧА ДЛЯ ЭТАПА 5А (без сухих цифр и арифметики в тексте):
-1) РАЗБОР ПРОБЛЕМНЫХ УЗЛОВ: по каждому проблемному дому чётко раскрой обе доп. карты — в чём настоящий «Корень напряжения» и какой конкретный «Экологичный выход» открывает вторая карта.
-2) СВОДКА ПО 5 СФЕРАМ ЖИЗНИ (соединяя связанные дома):
-   - 💰 Деньги и материальная база (2, 8, 10 дома)
-   - 💼 Работа, карьера и реализация (1, 6, 10 дома)
-   - ❤️ Любовь, отношения и семья (4, 5, 7 дома)
-   - 🌿 Тело, здоровье и уровень энергии (1, 2, 6, 12 дома)
-   - 🧭 Развитие, окружение и вектор (3, 9, 11, 12 дома)
-3) 🛡 ЗОНА РИСКА И ТЕРРИТОРИЯ БЕЗОПАСНОСТИ: на основе 6, 8, 12 домов и напряжённых карт честно обозначь главные риски периода (бытовые, финансовые, эмоциональные, токсичные люди) и главную территорию безопасности (на что опираться и где держать тыл).
-4) 👑 КВИНТЭССЕНЦИЯ РАСКЛАДА — {quint['name']}: раскрой главный жизненный урок и вектор всего расклада без упоминания формул и подсчёта чисел.
-"""
+    return (
+        f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.\n"
+        f"Запрос: {reading['period_or_query']}.\n{focus_rule}\n\n"
+        f"Карты по всем 12 домам:\n{all_brief}\n\n"
+        f"Что уже сказано в разборе домов (СТРОГО СОБЛЮДАЙ ЛОГИКУ И НЕ ПРОТИВОРЕЧЬ):\n{prev_context}\n\n"
+        f"Проблемные узлы с дополнительными картами:\n" + "\n".join(problem_blocks) + "\n\n"
+        f"Квинтэссенция расклада: {quint['name']} — {quint['astro']}.\n\n"
+        "ЗАДАЧА ДЛЯ ЭТАПА 5А (коротко, тепло, по-человечески, без канцелярита и грубости):\n"
+        "1) ГДЕ ТОНКО И КАК РАЗРУЛИТЬ: по каждому проблемному дому в 3–4 простых предложениях объясни причину напряжения и бережный, экологичный выход по доп. картам.\n"
+        "2) КОРОТКО ПО 5 СФЕРАМ ЖИЗНИ (по 2–3 предложения на сферу, строго согласованно с картами в домах):\n"
+        "   - 💰 Деньги и база\n"
+        "   - 💼 Работа и предназначение\n"
+        "   - ❤️ Любовь и близкие\n"
+        "   - 🌿 Тело и энергия\n"
+        "   - 🧭 Окружение и спокойствие\n"
+        "3) 🛡 ГДЕ БЫТЬ ОСТОРОЖНЕЕ И НА ЧТО ОПЕРЕТЬСЯ: в 2 коротких абзацах — чего избегать (только по реальным напряжённым домам) и на какие сильные сферы опираться (только по реально ресурсным домам, без противоречий!).\n"
+        f"4) 👑 ГЛАВНЫЙ УРОК ПЕРИОДА — {quint['name']}: 3–4 вдохновляющих предложения о главном смысле всего расклада."
+    )
 
 
 def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     an = reading["spread"]["analytics"]
-    return f"""
-Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']} (родная стихия: {user['zodiac_element']}).
-Запрос: {reading['period_or_query']}.
-
-Скрытая аналитика круга (переведи в живой, глубокий смысл БЕЗ цифр, счёта и сухих списков):
-- Распределение стихий в 12 домах: {an['elements']}
-- Повторы номиналов (дубли рангов в домах): {an['duplicates'] or 'явных дублей нет'}
-- Вес крестов (Кардинальные — старт/прорыв, Фиксированные — удержание/накопление, Мутабельные — гибкость/перестройка): {an['crosses']}
-- Вертикальная ось (Под горизонтом 1–6 — внутренний фундамент; Над горизонтом 7–12 — социум и масштаб): {an['hemi_v']}
-- Горизонтальная ось (Восток — руль в своих руках; Запад — события через других людей и обстоятельства): {an['hemi_h']}
-- Главные углы (аспекты) между значимыми домами: {an['aspects'] or 'ровный фон без резких перекосов'}
-
-ЗАДАЧА ДЛЯ ЭТАПА 5Б (Глубинная геометрия круга):
-Напиши насыщенную, связную аналитическую главу из 4 подблоков (никаких чисел и сухой статистики, только живой разбор причинно-следственных связей):
-1) Стихийный портрет периода в связке со знаком зодиака клиента ({user['zodiac']}): где попутный ветер, а где непривычная скорость или перекос.
-2) Взаимосвязи домов и углы (подпитки и конфликты): объясни простым языком без астро-жаргона, какие сферы жизни в этом раскладе кормят друг друга, а где возникают качели и трение (плюс смысл повторяющихся номиналов, если они есть).
-3) Темп и динамика круга (Кардинальные, Фиксированные и Мутабельные акценты): где придётся резко менять курс, где — держать оборону и копить, а где — проявлять гибкость.
-4) Центр тяжести и полусферы: где сейчас главный фокус (внутренняя сборка или внешний социум) и насколько итог зависит от личной инициативы клиента против влияния других людей.
-"""
-
-
+    stage_5a_text = reading["stage_texts"].get("Этап 5А (Главное и сферы)", "")[:800]
+    return (
+        f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']} (стихия: {user['zodiac_element']}).\n"
+        f"Запрос: {reading['period_or_query']}.\n\n"
+        f"Кратко из предыдущего блока (не противоречь):\n{stage_5a_text}\n\n"
+        "Скрытая аналитика круга (переведи в простой человеческий смысл БЕЗ терминов «полусферы, кресты, тригоны, оппозиции» и БЕЗ цифр/процентов):\n"
+        f"- Стихии: {an['elements']}\n"
+        f"- Повторы карт: {an['duplicates'] or 'нет'}\n"
+        f"- Темп: {an['crosses']}\n"
+        f"- Внутреннее / внешнее: {an['hemi_v']}\n"
+        f"- Свои действия / влияние людей: {an['hemi_h']}\n"
+        f"- Связки домов: {an['aspects'] or 'ровный фон'}\n\n"
+        "ЗАДАЧА ДЛЯ ЭТАПА 5Б (СЖАТАЯ, ЖИВАЯ КАРТИНА БЕЗ СЛОЖНЫХ СЛОВ):\n"
+        "Начинай сразу с первого пункта, без вступлений. Напиши 3 коротких, интуитивно понятных абзаца (по 3–4 предложения каждый) живым человеческим языком:\n"
+        f"1) ОБЩИЙ НАСТРОЙ И ТЕМП: как сочетается твой характер ({user['zodiac']}) с энергией этого периода — где придётся ускориться, где проявить гибкость, а где спокойно накапливать ресурс.\n"
+        "2) КАК СФЕРЫ ВЛИЯЮТ ДРУГ НА ДРУГА: какие области жизни сейчас тянут и подпитывают друг друга (и кто из людей в раскладе играет ключевую роль — сам клиент или люди рядом).\n"
+        "3) В ЧЬИХ РУКАХ РУЛЬ: на чём держать главный фокус — на внутренней сборке или на активном выходе в люди, и насколько результат зависит от твоих личных шагов."
+    )
 def build_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str) -> str:
     spread = reading["spread"]
     cards_summary = "\n".join(
         f"Дом {h['house']} ({h['house_meta']['name']}): {h['card']['name']} ({h['card']['pos_label']})"
         for h in spread["houses"]
     )
-    return f"""
-Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.
-Исходный запрос расклада: {reading['period_or_query']}.
-Квинтэссенция: {spread['quintessence']['name']}.
-
-Выпавшие карты по 12 домам:
-{cards_summary}
-
-Уточняющий вопрос клиента по этому раскладу:
-«{question}»
-
-ЗАДАЧА:
-Ответь глубоко, предметно и без воды, опираясь строго на конкретные дома и карты этого расклада (укажи, какие именно дома дают ответ). Разбери:
-1) В чём реальная причина или текущий узел по этому вопросу;
-2) На что обратить внимание и что скорректировать в поведении/фокусе;
-3) 2–3 конкретных, экологичных шага в реальности.
-"""
+    return (
+        f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.\n"
+        f"Исходный запрос расклада: {reading['period_or_query']}.\n"
+        f"Квинтэссенция: {spread['quintessence']['name']}.\n\n"
+        f"Выпавшие карты по 12 домам:\n{cards_summary}\n\n"
+        f"Уточняющий вопрос клиента по этому раскладу:\n«{question}»\n\n"
+        "ЗАДАЧА:\nОтветь тепло, глубоко и предметно, опираясь строго на конкретные дома и карты этого расклада (укажи, какие именно дома дают ответ). Разбери:\n"
+        "1) В чём реальная причина или текущий узел по этому вопросу;\n"
+        "2) На что обратить внимание и что скорректировать в поведении/фокусе;\n"
+        "3) 2–3 конкретных, экологичных шага в реальности."
+    )
 
 
 def build_pdf_expand_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
@@ -787,25 +792,25 @@ def build_pdf_expand_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> st
     qa_text = "\n\n".join(
         f"Вопрос клиента: {item['q']}\nОтвет: {item['a']}" for item in reading["qa"]
     ) or "Дополнительных вопросов не задавалось."
-    raw_all = "\n\n---\n\n".join(
-        f"{k}:\n{v}" for k, v in stages.items()
+    raw_all = "\n\n---\n\n".join(f"{k}:\n{v}" for k, v in stages.items())
+    return (
+        f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.\n"
+        f"Запрос: {reading['period_or_query']}.\n\n"
+        f"Ниже все этапы расклада, которые клиент уже получил в чате:\n{raw_all}\n\n"
+        f"Уточняющие вопросы и ответы:\n{qa_text}\n\n"
+        "ЗАДАЧА ДЛЯ ИМЕННОЙ PDF-КНИГИ:\n"
+        "Собери из этого материала красивый, тёплый и цельный персональный гайд в голосе нашей триады (Король Кубков, Король Жезлов и мягкая Дама Мечей — живо, душевно, образно и по-человечески):\n"
+        "- Каждый из 12 домов раскрой чуть глубже, чем в чате: 2–3 небольших, плотных абзаца по этажам дома (добавь тонкие жизненные нюансы и психологию) + развёрнутый, бережный «Практический шаг» (около 7–9 предложений на дом суммарно, без воды).\n"
+        "- Сохрани и бережно оформи финальные главы строго в логике чата (без противоречий!):\n"
+        "  1) «Где тонко и как мягко разрулить» (разбор напряжённых узлов и экологичных выходов);\n"
+        "  2) «Сводка по 5 ключевым сферам жизни»;\n"
+        "  3) «Где быть осторожнее и на что опереться» (строго по реальным ресурсным домам из расклада);\n"
+        "  4) «Главный урок и настрой периода» (Квинтэссенция и общая картина связок между домами простым человеческим языком);\n"
+        "  5) «Ответы на твои личные вопросы» (если задавались).\n"
+        f"- Строго соблюдай пол клиента ({user['gender']}), никаких символов **, #, никаких цифр/процентов, никакой грубости и астро-терминов."
     )
-    return f"""
-Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.
-Запрос: {reading['period_or_query']}.
 
-Ниже черновик всех этапов расклада из чата:
-{raw_all}
 
-Уточняющие вопросы и ответы:
-{qa_text}
-
-ЗАДАЧА ДЛЯ ИМЕННОЙ PDF-КНИГИ:
-Пересобери этот расклад в формат полноценного, красноречивого, но плотного и безводного персонального гайда:
-- Каждый из 12 домов раскрой чуть глубже, чем в чате: строго 1.5–2 небольших абзаца (около 7–9 хлёстких предложений на дом) + развёрнутый практический «Совет для дома» (добавь второй этаж дома, тонкие психологические мотивы и конкретный жизненный сценарий).
-- Сохрани и красиво оформи финальные главы: разбор проблемных узлов, сводку по 5 сферам, Зону риска и безопасности, Квинтэссенцию, Глубинную геометрию круга и раздел с вопросами и советами клиента.
-- Строго без символов **, # и без сухих цифр/арифметики.
-"""
 def _wrap_pdf_lines(text: str, max_chars: int = 84) -> List[str]:
     out: List[str] = []
     for raw_para in text.split("\n"):
@@ -849,7 +854,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         "",
         "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
     ]
-
     pages_lines = [all_lines[i : i + 48] for i in range(0, len(all_lines), 48)] or [[""]]
     objects: List[bytes] = []
 
@@ -859,9 +863,7 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
     catalog_id = add_obj(b"<< /Type /Catalog /Pages 2 0 R >>")
     pages_id = add_obj(b"")
-    font_id = add_obj(
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-    )
+    font_id = add_obj(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
 
     page_ids: List[int] = []
     for p_lines in pages_lines:
@@ -871,17 +873,9 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
                 cmds.append(f"<{_cp1251_hex(line)}> Tj")
             cmds.append("T*")
         cmds.append("ET")
-        stream_raw = "\n".join(cmds).encode("latin1")
-        comp = zlib.compress(stream_raw)
-        c_id = add_obj(
-            f"<< /Length {len(comp)} /Filter /FlateDecode >>\nstream\n".encode("latin1")
-            + comp
-            + b"\nendstream"
-        )
-        p_id = add_obj(
-            f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 595 842] "
-            f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {c_id} 0 R >>".encode("latin1")
-        )
+        comp = zlib.compress("\n".join(cmds).encode("latin1"))
+        c_id = add_obj(f"<< /Length {len(comp)} /Filter /FlateDecode >>\nstream\n".encode("latin1") + comp + b"\nendstream")
+        p_id = add_obj(f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {c_id} 0 R >>".encode("latin1"))
         page_ids.append(p_id)
 
     kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
@@ -891,19 +885,13 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     offsets = [0]
     for idx, obj in enumerate(objects, start=1):
         offsets.append(len(pdf))
-        pdf.extend(f"{idx} 0 obj\n".encode("latin1"))
-        pdf.extend(obj)
-        pdf.extend(b"\nendobj\n")
+        pdf.extend(f"{idx} 0 obj\n".encode("latin1") + obj + b"\nendobj\n")
 
     xref_pos = len(pdf)
-    pdf.extend(f"xref\n0 {len(objects) + 1}\n".encode("latin1"))
-    pdf.extend(b"0000000000 65535 f \n")
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("latin1"))
     for off in offsets[1:]:
         pdf.extend(f"{off:010d} 00000 n \n".encode("latin1"))
-
-    pdf.extend(
-        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin1")
-    )
+    pdf.extend(f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin1"))
     return bytes(pdf)
 class BotStates(StatesGroup):
     waiting_name = State()
@@ -911,48 +899,64 @@ class BotStates(StatesGroup):
     waiting_question = State()
 
 
-def kb_main_menu() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"🌌 12 домов Таро ({PRICE_12_HOUSES} ⭐)", callback_data="menu:12houses")],
-            [InlineKeyboardButton(text="🔮 Чакровый аудит (скоро открытие)", callback_data="menu:chakras_soon")],
-            [InlineKeyboardButton(text="👤 Мой профиль", callback_data="menu:profile")],
-        ]
-    )
+def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
+    rows = []
+    if unfinished_id:
+        rows.append([InlineKeyboardButton(text="▶️ Продолжить незаконченный расклад", callback_data=f"h12_resume:{unfinished_id}")])
+    rows.extend([
+        [InlineKeyboardButton(text=f"🌌 12 домов Таро ({PRICE_12_HOUSES} ⭐)", callback_data="menu:12houses")],
+        [InlineKeyboardButton(text="🔮 Чакровый аудит (скоро открытие)", callback_data="menu:chakras_soon")],
+        [InlineKeyboardButton(text="👤 Мой профиль", callback_data="menu:profile")],
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def kb_gender() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="👩 Женский", callback_data="onb_gender:Женский"),
-                InlineKeyboardButton(text="👨 Мужской", callback_data="onb_gender:Мужской"),
-            ]
-        ]
-    )
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="👩 Женский", callback_data="onb_gender:Женский"),
+        InlineKeyboardButton(text="👨 Мужской", callback_data="onb_gender:Мужской"),
+    ]])
 
 
 def kb_zodiac() -> InlineKeyboardMarkup:
     rows = []
     for i in range(0, len(ZODIAC_SIGNS), 3):
-        row = [
-            InlineKeyboardButton(text=sign, callback_data=f"onb_zodiac:{sign}:{el}")
-            for sign, el in ZODIAC_SIGNS[i : i + 3]
-        ]
-        rows.append(row)
+        rows.append([InlineKeyboardButton(text=sign, callback_data=f"onb_zodiac:{sign}:{el}") for sign, el in ZODIAC_SIGNS[i : i + 3]])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def kb_12_mode(is_admin: bool) -> InlineKeyboardMarkup:
     tag = "Бесплатно (Админ)" if is_admin else f"{PRICE_12_HOUSES} ⭐"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=f"🗓 Прогноз на период ({tag})", callback_data="h12_mode:period")],
-            [InlineKeyboardButton(text=f"🎯 Разбор конкретной ситуации ({tag})", callback_data="h12_mode:situation")],
-            [InlineKeyboardButton(text="✏️ Изменить данные гадающего", callback_data="profile:reset")],
-            [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
-        ]
-    )
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🗓 Прогноз на период ({tag})", callback_data="h12_mode:period")],
+        [InlineKeyboardButton(text=f"💎 Предназначение и деньги ({tag})", callback_data="h12_mode:purpose")],
+        [InlineKeyboardButton(text=f"❤️ Любовь и поиск пары ({tag})", callback_data="h12_mode:love")],
+        [InlineKeyboardButton(text=f"🛡 Негатив: развеять страхи ({tag})", callback_data="h12_mode:negativity")],
+        [InlineKeyboardButton(text=f"🎯 Своя ситуация ({tag})", callback_data="h12_mode:situation")],
+        [InlineKeyboardButton(text="✏️ Изменить данные гадающего", callback_data="profile:reset")],
+        [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
+    ])
+
+
+def kb_periods() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="На 1 месяц", callback_data="h12_per:Ближайший месяц"), InlineKeyboardButton(text="На 3 месяца", callback_data="h12_per:Ближайшие 3 месяца")],
+        [InlineKeyboardButton(text="На полгода", callback_data="h12_per:Ближайшие 6 месяцев"), InlineKeyboardButton(text="На год", callback_data="h12_per:Предстоящий год")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:12houses")],
+    ])
+
+
+def kb_next_stage(reading_id: int, next_step: str, label: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"h12_step:{reading_id}:{next_step}")]])
+
+
+def kb_final_actions(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
+    buttons = []
+    if q_left > 0:
+        buttons.append([InlineKeyboardButton(text=f"✍️ Задать уточняющий вопрос (осталось {q_left})", callback_data=f"h12_ask:{reading_id}")])
+    buttons.append([InlineKeyboardButton(text="📄 Скачать полный расклад в PDF", callback_data=f"h12_pdf:{reading_id}")])
+    buttons.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="menu:home")])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
 def split_telegram_text(text: str, limit: int = 3800) -> List[str]:
@@ -977,55 +981,13 @@ def split_telegram_text(text: str, limit: int = 3800) -> List[str]:
     return parts or [text[:limit]]
 
 
-async def send_or_edit_long(
-    target_msg: Message, text: str, reply_markup: Optional[InlineKeyboardMarkup] = None
-) -> None:
+async def send_or_edit_long(target_msg: Message, text: str, reply_markup: Optional[InlineKeyboardMarkup] = None) -> None:
     chunks = split_telegram_text(text)
-    await target_msg.edit_text(
-        chunks[0],
-        reply_markup=reply_markup if len(chunks) == 1 else None,
-    )
+    await target_msg.edit_text(chunks[0], reply_markup=reply_markup if len(chunks) == 1 else None)
     for idx in range(1, len(chunks)):
-        is_last = idx == len(chunks) - 1
-        await target_msg.answer(
-            chunks[idx],
-            reply_markup=reply_markup if is_last else None,
-        )
+        await target_msg.answer(chunks[idx], reply_markup=reply_markup if idx == len(chunks) - 1 else None)
 
 
-def kb_periods() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="На 1 месяц", callback_data="h12_per:Ближайший месяц"),
-                InlineKeyboardButton(text="На 3 месяца", callback_data="h12_per:Ближайшие 3 месяца"),
-            ],
-            [
-                InlineKeyboardButton(text="На полгода", callback_data="h12_per:Ближайшие 6 месяцев"),
-                InlineKeyboardButton(text="На год", callback_data="h12_per:Предстоящий год"),
-            ],
-            [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:12houses")],
-        ]
-    )
-
-
-def kb_next_stage(reading_id: int, next_step: str, label: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=label, callback_data=f"h12_step:{reading_id}:{next_step}")]
-        ]
-    )
-
-
-def kb_final_actions(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
-    buttons = []
-    if q_left > 0:
-        buttons.append(
-            [InlineKeyboardButton(text=f"✍️ Задать уточняющий вопрос (осталось {q_left})", callback_data=f"h12_ask:{reading_id}")]
-        )
-    buttons.append([InlineKeyboardButton(text="📄 Скачать полный расклад в PDF", callback_data=f"h12_pdf:{reading_id}")])
-    buttons.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="menu:home")])
-    return InlineKeyboardMarkup(inline_keyboard=buttons)
 router = Router()
 
 
@@ -1037,16 +999,13 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
     if not user or not user.get("gender") or not user.get("display_name") or not user.get("zodiac"):
         upsert_user(uid, username=message.from_user.username)
         await message.answer(
-            "Привет. Я помогу разложить твой период или сложную жизненную ситуацию по 12 домам Таро — глубоко, трезво, без воды и запугивания.\n\n"
+            "Привет. Я помогу разложить твой период или сложную жизненную ситуацию по 12 домам Таро — глубоко, тепло, без воды и запугивания.\n\n"
             "Для начала выбери свой пол, чтобы я обращался в правильном роде и точно считывал роли людей в раскладе:",
             reply_markup=kb_gender(),
         )
         return
-
-    await message.answer(
-        f"С возвращением, {user['display_name']} ({user['zodiac']}). Выбери формат работы:",
-        reply_markup=kb_main_menu(),
-    )
+    unf = get_last_unfinished_reading(uid)
+    await message.answer(f"С возвращением, {user['display_name']} ({user['zodiac']}). Выбери формат работы:", reply_markup=kb_main_menu(unf["id"] if unf else None))
 
 
 @router.callback_query(F.data.startswith("onb_gender:"))
@@ -1056,11 +1015,8 @@ async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
     tg_name = call.from_user.first_name or "Друг"
     await state.set_state(BotStates.waiting_name)
     await call.message.edit_text(
-        f"Записал. Как мне лучше к тебе обращаться?\n\n"
-        f"Напиши имя сообщением или нажми кнопку ниже, чтобы оставить «{tg_name}»:",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text=f"Оставить «{tg_name}»", callback_data=f"onb_name:{tg_name}")]]
-        ),
+        f"Записал. Как мне лучше к тебе обращаться?\n\nНапиши имя сообщением или нажми кнопку ниже, чтобы оставить «{tg_name}»:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"Оставить «{tg_name}»", callback_data=f"onb_name:{tg_name}")]]),
     )
 
 
@@ -1069,10 +1025,7 @@ async def cb_onb_name_btn(call: CallbackQuery, state: FSMContext) -> None:
     name = call.data.split(":", 1)[1]
     upsert_user(call.from_user.id, display_name=name)
     await state.clear()
-    await call.message.edit_text(
-        f"Приятно познакомиться, {name}. Теперь выбери свой знак зодиака — он нужен для точной сверки стихий в раскладе:",
-        reply_markup=kb_zodiac(),
-    )
+    await call.message.edit_text(f"Приятно познакомиться, {name}. Теперь выбери свой знак зодиака — он нужен для точной сверки стихий в раскладе:", reply_markup=kb_zodiac())
 
 
 @router.message(BotStates.waiting_name)
@@ -1083,10 +1036,7 @@ async def msg_onb_name(message: Message, state: FSMContext) -> None:
         return
     upsert_user(message.from_user.id, display_name=name)
     await state.clear()
-    await message.answer(
-        f"Приятно познакомиться, {name}. Теперь выбери свой знак зодиака:",
-        reply_markup=kb_zodiac(),
-    )
+    await message.answer(f"Приятно познакомиться, {name}. Теперь выбери свой знак зодиака:", reply_markup=kb_zodiac())
 
 
 @router.callback_query(F.data.startswith("onb_zodiac:"))
@@ -1094,18 +1044,18 @@ async def cb_onb_zodiac(call: CallbackQuery) -> None:
     _, sign, el = call.data.split(":")
     upsert_user(call.from_user.id, zodiac=sign, zodiac_element=el)
     user = get_user(call.from_user.id)
-    await call.message.edit_text(
-        f"Профиль готов: {user['display_name']}, {user['gender']}, {sign}.\n\nВыбери нужный расклад:",
-        reply_markup=kb_main_menu(),
-    )
+    unf = get_last_unfinished_reading(call.from_user.id)
+    await call.message.edit_text(f"Профиль готов: {user['display_name']}, {user['gender']}, {sign}.\n\nВыбери нужный расклад:", reply_markup=kb_main_menu(unf["id"] if unf else None))
 
 
 @router.callback_query(F.data == "menu:home")
 async def cb_menu_home(call: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    user = get_user(call.from_user.id)
+    uid = call.from_user.id
+    user = get_user(uid)
     name = user["display_name"] if user else "Друг"
-    await call.message.edit_text(f"{name}, выбери раздел:", reply_markup=kb_main_menu())
+    unf = get_last_unfinished_reading(uid)
+    await call.message.edit_text(f"{name}, выбери раздел:", reply_markup=kb_main_menu(unf["id"] if unf else None))
 
 
 @router.callback_query(F.data == "menu:profile")
@@ -1115,22 +1065,17 @@ async def cb_menu_profile(call: CallbackQuery) -> None:
         await call.answer("Нажми /start для настройки профиля", show_alert=True)
         return
     await call.message.edit_text(
-        f"👤 Твой профиль:\n"
-        f"Имя: {user['display_name']}\n"
-        f"Пол: {user['gender']}\n"
-        f"Знак зодиака: {user['zodiac']} ({user['zodiac_element']})",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[
-                [InlineKeyboardButton(text="✏️ Изменить данные", callback_data="profile:reset")],
-                [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
-            ]
-        ),
+        f"👤 Твой профиль:\nИмя: {user['display_name']}\nПол: {user['gender']}\nЗнак зодиака: {user['zodiac']} ({user['zodiac_element']})",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="✏️ Изменить данные", callback_data="profile:reset")],
+            [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
+        ]),
     )
 
 
 @router.callback_query(F.data == "profile:reset")
 async def cb_profile_reset(call: CallbackQuery) -> None:
-    await call.message.edit_text("Выбери пол:", reply_markup=kb_gender())
+    await call.message.edit_text("Выбери пол гадающего:", reply_markup=kb_gender())
 
 
 @router.callback_query(F.data == "menu:chakras_soon")
@@ -1141,17 +1086,38 @@ async def cb_chakras_soon(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:12houses")
 async def cb_12houses_intro(call: CallbackQuery) -> None:
     is_admin = call.from_user.id in ADMIN_IDS
+    user = get_user(call.from_user.id)
+    who = f"{user['display_name']}, {user['gender']}, {user['zodiac']}" if user else "не указан"
     await call.message.edit_text(
-        "🌌 Большой 12-домный расклад Таро\n\n"
+        f"🌌 Большой 12-домный расклад Таро\nГадаем на: {who}\n\n"
         "Что входит в работу:\n"
         "• Разбор всех 12 домов по этажам жизни, стихиям и характеру арканов;\n"
-        "• Дополнительные карты в 2–3 самых напряжённых узла (корень проблемы и экологичный выход);\n"
-        "• Сводка по 5 сферам, зона риска и безопасности, Квинтэссенция и геометрия круга;\n"
+        "• Дополнительные карты в самые напряжённые узлы (причина затыка и мягкий выход);\n"
+        "• Сводка по 5 сферам, зона опоры и главный урок периода;\n"
         "• До 2 персональных уточняющих вопросов по раскладу;\n"
         "• Именной расширенный PDF-гайд со всеми разборами и советами.\n\n"
         "Выбери формат:",
         reply_markup=kb_12_mode(is_admin),
     )
+@router.callback_query(F.data.startswith("h12_resume:"))
+async def cb_12_resume(call: CallbackQuery) -> None:
+    reading_id = int(call.data.split(":")[1])
+    reading = get_reading(reading_id)
+    if not reading:
+        await call.answer("Расклад не найден.", show_alert=True)
+        return
+    stages = reading["stage_texts"]
+    if "Этап 1 (Дома 1–3)" not in stages:
+        next_step, label = "s1", "➡️ Открыть Этап 1 (Дома 1–3)"
+    elif "Этап 2 (Дома 4–6)" not in stages:
+        next_step, label = "s2", "➡️ Открыть Этап 2 (Дома 4–6)"
+    elif "Этап 3 (Дома 7–9)" not in stages:
+        next_step, label = "s3", "➡️ Открыть Этап 3 (Дома 7–9)"
+    elif "Этап 4 (Дома 10–12)" not in stages:
+        next_step, label = "s4", "➡️ Открыть Этап 4 (Дома 10–12)"
+    else:
+        next_step, label = "s5", "✨ Открыть Финал: Главное по раскладу"
+    await call.message.edit_text(f"Возвращаемся к твоему раскладу («{reading['period_or_query']}»). Нажми кнопку ниже, чтобы продолжить:", reply_markup=kb_next_stage(reading_id, next_step, label))
 
 
 @router.callback_query(F.data.startswith("h12_mode:"))
@@ -1159,12 +1125,17 @@ async def cb_12_mode(call: CallbackQuery, state: FSMContext) -> None:
     mode = call.data.split(":", 1)[1]
     if mode == "period":
         await call.message.edit_text("На какой отрезок времени делаем срез?", reply_markup=kb_periods())
+    elif mode == "purpose":
+        await initiate_12_payment_or_start(call.message, call.from_user.id, "purpose", "Предназначение, самореализация и финансовый рост", edit=True)
+    elif mode == "love":
+        await initiate_12_payment_or_start(call.message, call.from_user.id, "love", "Любовь: поиск своего человека и выход из одиночества", edit=True)
+    elif mode == "negativity":
+        await initiate_12_payment_or_start(call.message, call.from_user.id, "negativity", "Проверка на негатив, страхи и восстановление опоры", edit=True)
     else:
         await state.set_state(BotStates.waiting_situation)
-        await call.message.edit_text(
-            "Опиши свою ситуацию одним текстовым сообщением: что сейчас происходит, в чём главный затык и какой результат хочешь получить.\n\n"
-            "(Голосовые не принимаются — пиши текстом)."
-        )
+        await call.message.edit_text("Опиши свою ситуацию одним текстовым сообщением: что сейчас происходит, в чём главный затык и какой результат хочешь получить.\n\n(Голосовые не принимаются — пиши текстом).")
+
+
 @router.callback_query(F.data.startswith("h12_per:"))
 async def cb_12_period_chosen(call: CallbackQuery) -> None:
     period = call.data.split(":", 1)[1]
@@ -1184,18 +1155,11 @@ async def msg_12_situation(message: Message, state: FSMContext) -> None:
 PENDING_QUERIES: Dict[int, Tuple[str, str]] = {}
 
 
-async def initiate_12_payment_or_start(
-    target_msg: Message, user_id: int, mode: str, period_or_query: str, edit: bool
-) -> None:
+async def initiate_12_payment_or_start(target_msg: Message, user_id: int, mode: str, period_or_query: str, edit: bool) -> None:
     if user_id in ADMIN_IDS:
-        wait_msg = (
-            await target_msg.edit_text("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.")
-            if edit
-            else await target_msg.answer("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.")
-        )
+        wait_msg = await target_msg.edit_text("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.") if edit else await target_msg.answer("🔮 Тасую колоду и раскладываю 12 домов... Подожди 10–15 секунд.")
         await start_12_reading_execution(wait_msg, user_id, mode, period_or_query)
         return
-
     PENDING_QUERIES[user_id] = (mode, period_or_query)
     if edit:
         await target_msg.delete()
@@ -1221,23 +1185,15 @@ async def on_successful_payment(message: Message) -> None:
     await start_12_reading_execution(wait_msg, uid, mode, pq)
 
 
-async def start_12_reading_execution(
-    status_msg: Message, user_id: int, mode: str, period_or_query: str
-) -> None:
+async def start_12_reading_execution(status_msg: Message, user_id: int, mode: str, period_or_query: str) -> None:
     user = get_user(user_id)
     spread = draw_12_houses_spread(mode)
     reading_id = create_reading(user_id, "12houses", mode, period_or_query, spread)
     reading = get_reading(reading_id)
-
     prompt = build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)")
-    text = await ask_ai(prompt, max_tokens=2400)
+    text = await ask_ai(prompt, max_tokens=2000)
     save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
-
-    await send_or_edit_long(
-        status_msg,
-        text,
-        reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"),
-    )
+    await send_or_edit_long(status_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
 
 
 @router.callback_query(F.data.startswith("h12_step:"))
@@ -1249,78 +1205,45 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
     if not reading or not user:
         await call.answer("Расклад не найден.", show_alert=True)
         return
-
     await call.message.edit_reply_markup(reply_markup=None)
     wait_msg = await call.message.answer("⏳ Собираю следующий блок расклада...")
 
-    if step == "s2":
-        prompt = build_houses_stage_prompt(user, reading, [4, 5, 6], "Этап 2. Семья, любовь и рабочий ритм (Дома 4–6)")
-        text = await ask_ai(prompt, max_tokens=2400)
+    if step == "s1":
+        text = await ask_ai(build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)"), max_tokens=2000)
+        save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
+        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
+    elif step == "s2":
+        text = await ask_ai(build_houses_stage_prompt(user, reading, [4, 5, 6], "Этап 2. Семья, любовь и рабочий ритм (Дома 4–6)"), max_tokens=2000)
         save_stage_text(reading_id, "Этап 2 (Дома 4–6)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "➡️ Открыть Этап 3 (Дома 7–9)"))
-
     elif step == "s3":
-        prompt = build_houses_stage_prompt(user, reading, [7, 8, 9], "Этап 3. Партнёрство, кризисы и масштаб (Дома 7–9)")
-        text = await ask_ai(prompt, max_tokens=2400)
+        text = await ask_ai(build_houses_stage_prompt(user, reading, [7, 8, 9], "Этап 3. Партнёрство, кризисы и масштаб (Дома 7–9)"), max_tokens=2000)
         save_stage_text(reading_id, "Этап 3 (Дома 7–9)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "➡️ Открыть Этап 4 (Дома 10–12)"))
-
     elif step == "s4":
-        prompt = build_houses_stage_prompt(user, reading, [10, 11, 12], "Этап 4. Карьера, планы и подсознание (Дома 10–12)")
-        text = await ask_ai(prompt, max_tokens=2400)
+        text = await ask_ai(build_houses_stage_prompt(user, reading, [10, 11, 12], "Этап 4. Карьера, планы и подсознание (Дома 10–12)"), max_tokens=2000)
         save_stage_text(reading_id, "Этап 4 (Дома 10–12)", text)
-        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Проблемные узлы, Сферы и Геометрию"))
-
+        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Главное по раскладу"))
     elif step == "s5":
-        text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2800)
-        save_stage_text(reading_id, "Этап 5А (Узлы, Сферы, Риски и Квинтэссенция)", text_5a)
+        text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2400)
+        save_stage_text(reading_id, "Этап 5А (Главное и сферы)", text_5a)
         await send_or_edit_long(wait_msg, text_5a)
 
-        wait_5b = await call.message.answer("🧭 Собираю глубинную геометрию круга (стихии, тригоны, кресты и полусферы)...")
+        wait_5b = await call.message.answer("🧭 Собираю общую картину и настрой периода...")
         reading = get_reading(reading_id)
-        text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=2600)
-        save_stage_text(reading_id, "Этап 5Б (Геометрия круга)", text_5b)
+        text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=1800)
+        save_stage_text(reading_id, "Этап 5Б (Общая картина)", text_5b)
         await send_or_edit_long(wait_5b, text_5b)
 
         await call.message.answer(
             "У тебя осталось 2 уточняющих вопроса по этому раскладу. Мы можем заглянуть глубже в любую сферу из твоих 12 домов — например, спросить:\n"
             "— Что конкретно сделать, чтобы встретить своего человека и не наступить на старые грабли?\n"
             "— Где лежит главный рычаг для роста финансов и на чём я сейчас теряю деньги?\n"
-            "— Как экологично закрыть историю с бывшим или наладить контакт с нынешним партнёром?\n"
+            "— Как экологично наладить контакт с партнёром или закрыть прошлую историю?\n"
             "— Как пройти самый напряжённый узел этого периода без потерь?\n\n"
             "Когда задашь вопросы (или сразу, если всё понятно), нажми кнопку ниже, чтобы скачать расширенную именную PDF-книгу со всеми разборами и советами:",
             reply_markup=kb_final_actions(reading_id, 2),
         )
-
-
-@router.message(BotStates.waiting_question)
-async def msg_12_question_answer(message: Message, state: FSMContext) -> None:
-    if not message.text:
-        await message.answer("Напиши вопрос текстом, пожалуйста.")
-        return
-    data = await state.get_data()
-    reading_id = data.get("reading_id")
-    await state.clear()
-
-    reading = get_reading(reading_id)
-    user = get_user(message.from_user.id)
-    if not reading or not user or reading["questions_left"] <= 0:
-        await message.answer("Этот расклад уже закрыт для вопросов.", reply_markup=kb_main_menu())
-        return
-
-    q_text = message.text.strip()[:800]
-    wait_msg = await message.answer("🔍 Смотрю по твоим домам и картам...")
-    answer_text = await ask_ai(build_qa_prompt(user, reading, q_text), max_tokens=2000)
-
-    new_left = reading["questions_left"] - 1
-    save_qa_entry(reading_id, q_text, answer_text, new_left)
-    save_pdf_expanded_text(reading_id, "")
-
-    await send_or_edit_long(
-        wait_msg,
-        answer_text,
-        reply_markup=kb_final_actions(reading_id, new_left),
-    )
 
 
 @router.callback_query(F.data.startswith("h12_ask:"))
@@ -1332,9 +1255,7 @@ async def cb_12_ask_question(call: CallbackQuery, state: FSMContext) -> None:
         return
     await state.set_state(BotStates.waiting_question)
     await state.update_data(reading_id=reading_id)
-    await call.message.answer(
-        f"Напиши свой уточняющий вопрос текстом (осталось вопросов: {reading['questions_left']}):"
-    )
+    await call.message.answer(f"Напиши свой уточняющий вопрос текстом (осталось вопросов: {reading['questions_left']}):")
 
 
 @router.message(BotStates.waiting_question)
@@ -1345,27 +1266,18 @@ async def msg_12_question_answer(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     reading_id = data.get("reading_id")
     await state.clear()
-
     reading = get_reading(reading_id)
     user = get_user(message.from_user.id)
     if not reading or not user or reading["questions_left"] <= 0:
         await message.answer("Этот расклад уже закрыт для вопросов.", reply_markup=kb_main_menu())
         return
-
     q_text = message.text.strip()[:800]
     wait_msg = await message.answer("🔍 Смотрю по твоим домам и картам...")
     answer_text = await ask_ai(build_qa_prompt(user, reading, q_text), max_tokens=1800)
-
     new_left = reading["questions_left"] - 1
     save_qa_entry(reading_id, q_text, answer_text, new_left)
     save_pdf_expanded_text(reading_id, "")
-
-    await wait_msg.edit_text(
-        answer_text,
-        reply_markup=kb_final_actions(reading_id, new_left),
-    )
-
-
+    await send_or_edit_long(wait_msg, answer_text, reply_markup=kb_final_actions(reading_id, new_left))
 @router.callback_query(F.data.startswith("h12_pdf:"))
 async def cb_12_download_pdf(call: CallbackQuery) -> None:
     reading_id = int(call.data.split(":")[1])
@@ -1374,21 +1286,15 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
     if not reading or not user:
         await call.answer("Расклад не найден.", show_alert=True)
         return
-
     wait_msg = await call.message.answer("📖 Собираю и оформляю твой расширенный именной PDF-гайд... Это займёт 15–20 секунд.")
-
     expanded = reading.get("pdf_expanded_text", "").strip()
     if not expanded:
         expanded = await ask_ai(build_pdf_expand_prompt(user, reading), max_tokens=4500)
         save_pdf_expanded_text(reading_id, expanded)
-
     pdf_bytes = generate_pdf_bytes(user, reading, expanded)
     doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{user['display_name']}.pdf")
     await wait_msg.delete()
-    await call.message.answer_document(
-        document=doc,
-        caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.",
-    )
+    await call.message.answer_document(document=doc, caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.")
 
 
 async def main() -> None:
