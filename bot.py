@@ -544,6 +544,15 @@ def create_reading(
         )
         return int(cur.lastrowid)
 
+def get_reading_subject(user: Dict[str, Any], reading: Dict[str, Any]) -> Dict[str, Any]:
+    if reading.get("target_name") and reading.get("target_zodiac"):
+        return {
+            "display_name": reading["target_name"],
+            "gender": reading.get("target_gender") or user["gender"],
+            "zodiac": reading["target_zodiac"],
+            "zodiac_element": reading.get("target_element") or "",
+        }
+    return user
 
 def get_reading(reading_id: int) -> Optional[Dict[str, Any]]:
     with db_connect() as conn:
@@ -901,8 +910,17 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
     pdf.ln(6)
     pdf.set_font("CustomSans", size=9)
-    pdf.cell(0, 6, "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin)
+    pdf.cell(0, 5, "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        pdf.epw,
+        5,
+        "Разбор сформирован ИИ по авторским схемам мастерской, носит информационно-развлекательный и рекомендательный характер, "
+        "не является гарантией событий и не заменяет консультацию врача, психолога, юриста или финансового советника.",
+    )
     return bytes(pdf.output())
+
 
 
 def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
@@ -1001,26 +1019,32 @@ async def send_or_edit_long(target_msg: Message, text: str, reply_markup: Option
     for idx in range(1, len(chunks)):
         await target_msg.answer(chunks[idx], reply_markup=reply_markup if idx == len(chunks) - 1 else None)
 
-
 router = Router()
-
 
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     uid = message.from_user.id
     user = get_user(uid)
+    disclaimer = (
+        "\n\n🤖 Все расклады формирует искусственный интеллект по авторским схемам мастерской.\n"
+        "ℹ️ Материалы носят информационно-развлекательный и рекомендательный характер, не являются прогнозом со 100% гарантией "
+        "и не заменяют консультацию врача, психолога, юриста или финансового советника."
+    )
     if not user or not user.get("gender") or not user.get("display_name") or not user.get("zodiac"):
         upsert_user(uid, username=message.from_user.username)
         await message.answer(
             "Привет. Я помогу разложить твой период или сложную жизненную ситуацию по 12 домам Таро — глубоко, тепло, без воды и запугивания.\n\n"
-            "Для начала выбери свой пол, чтобы я обращался в правильном роде и точно считывал роли людей в раскладе:",
+            "Для начала выбери свой пол, чтобы я обращался в правильном роде и точно считывал роли людей в раскладе:"
+            f"{disclaimer}",
             reply_markup=kb_gender(),
         )
         return
     unf = get_last_unfinished_reading(uid)
-    await message.answer(f"С возвращением, {user['display_name']} ({user['zodiac']}). Выбери формат работы:", reply_markup=kb_main_menu(unf["id"] if unf else None))
-
+    await message.answer(
+        f"С возвращением, {user['display_name']} ({user['zodiac']}). Выбери формат работы:{disclaimer}",
+        reply_markup=kb_main_menu(unf["id"] if unf else None),
+    )
 
 @router.callback_query(F.data.startswith("onb_gender:"))
 async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
