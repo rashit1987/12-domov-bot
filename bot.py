@@ -877,7 +877,7 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
     header_lines.append("")
     clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
-    all_lines = header_lines + _wrap_pdf_lines(clean_body, 76) + [
+    all_lines = header_lines + _wrap_pdf_lines(clean_body, 86) + [
         "",
         "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru",
     ]
@@ -908,11 +908,18 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         "/afii10082 /afii10083 /afii10084 /afii10085 /afii10086 /afii10087 /afii10088 /afii10089 "
         "/afii10090 /afii10091 /afii10092 /afii10093 /afii10094 /afii10095 /afii10096 /afii10097"
     )
-    widths_str = " ".join(["600"] * 224)
+    widths_list = (
+        [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278] +
+        [556] * 10 + [278, 278, 584, 584, 584, 556, 1015] + [667] * 26 +
+        [278, 278, 278, 469, 556, 333] + [556] * 26 + [334, 260, 334, 584] +
+        [620] * 32 + [556] * 32 + [680] * 32 + [560] * 32
+    )
+    widths_str = " ".join(str(w) for w in widths_list)
     enc_id = add_obj(f"<< /Type /Encoding /Differences [{enc_diffs}] >>".encode("latin1"))
     font_id = add_obj(
-        f"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 32 /LastChar 255 /Widths [{widths_str}] /Encoding {enc_id} 0 R >>".encode("latin1")
+        f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /LastChar 255 /Widths [{widths_str}] /Encoding {enc_id} 0 R >>".encode("latin1")
     )
+
 
     page_ids: List[int] = []
     for p_lines in pages_lines:
@@ -1286,14 +1293,16 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
         await send_or_edit_long(wait_5b, text_5b)
 
         await call.message.answer(
-            "У тебя осталось 2 уточняющих вопроса по этому раскладу. Мы можем заглянуть глубже в любую сферу из твоих 12 домов — например, спросить:\n"
+            "Расклад по всем 12 домам завершён. У тебя есть 2 персональных уточняющих вопроса по этой карте — мы можем разобрать любую сферу глубже или проверить конкретный шаг.\n\n"
+            "Примеры, о чём можно спросить:\n"
             "— Что конкретно сделать, чтобы встретить своего человека и не наступить на старые грабли?\n"
-            "— Где лежит главный рычаг для роста финансов и на чём я сейчас теряю деньги?\n"
-            "— Как экологично наладить контакт с партнёром или закрыть прошлую историю?\n"
+            "— Где лежит главный рычаг для роста финансов и на чём я сейчас теряю ресурс?\n"
+            "— Как бережно наладить контакт с партнёром или закрыть прошлую историю?\n"
             "— Как пройти самый напряжённый узел этого периода без потерь?\n\n"
-            "Когда задашь вопросы (или сразу, если всё понятно), нажми кнопку ниже, чтобы скачать расширенную именную PDF-книгу со всеми разборами и советами:",
+            "Если у тебя остались вопросы — сначала нажми кнопку ниже и задай их, чтобы все ответы вошли в твою книгу. А если всё понятно и вопросов нет — сразу жми «Скачать полный расклад в PDF», и я соберу для тебя цельный именной гайд:",
             reply_markup=kb_final_actions(reading_id, 2),
         )
+
 
 
 @router.callback_query(F.data.startswith("h12_ask:"))
