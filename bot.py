@@ -36,13 +36,18 @@ API_KEY = (
 BASE_URL = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru").strip()
 DATA_DIR = os.getenv("DATA_DIR", ".").strip() or "."
 os.makedirs(DATA_DIR, exist_ok=True)
-
 PRIMARY_MODEL = "google/gemini-3-flash-pre"
 FALLBACK_MODEL = "openai/gpt-6-luna"
 ADMIN_IDS = {610828745, 1273001338}
 PRICE_12_HOUSES = 300
 PRICE_CHAKRAS = 250
 PRICE_COMBO = 480
+PERIOD_PRICES = {
+    "Тактика на 1 месяц": 200,
+    "Ближайшие 3 месяца": 300,
+    "Ближайшие 6 месяцев": 400,
+    "Предстоящий год": 500,
+}
 DB_PATH = os.path.join(DATA_DIR, "tarot_flagship.db")
 
 logging.basicConfig(level=logging.INFO)
@@ -1019,6 +1024,43 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     )
     return bytes(pdf.output())
 
+def generate_demo_pdf_bytes() -> bytes:
+    demo_user = {"display_name": "Алина (Образец)", "zodiac": "Весы"}
+    demo_reading = {
+        "period_or_query": "Тактика на 1 месяц (Образец книги)",
+        "problem_house_nums":,
+        "spread": {
+            "houses": [
+                {"house": 1, "house_meta": HOUSES_META[1], "card": {"name": "XIX Солнце", "pos_label": "прямая"}},
+                {"house": 2, "house_meta": HOUSES_META[2], "card": {"name": "Туз Пентаклей", "pos_label": "прямая"}},
+                {"house": 3, "house_meta": HOUSES_META[3], "card": {"name": "Паж Мечей", "pos_label": "прямая"}},
+                {"house": 4, "house_meta": HOUSES_META[4], "card": {"name": "Королева Кубков", "pos_label": "прямая"}},
+                {"house": 5, "house_meta": HOUSES_META[5], "card": {"name": "III Императрица", "pos_label": "прямая"}},
+                {"house": 6, "house_meta": HOUSES_META[6], "card": {"name": "10 Жезлов", "pos_label": "перевёрнутая"}},
+                {"house": 7, "house_meta": HOUSES_META[7], "card": {"name": "VI Влюблённые", "pos_label": "прямая"}},
+                {"house": 8, "house_meta": HOUSES_META[8], "card": {"name": "XVIII Луна", "pos_label": "перевёрнутая"}},
+                {"house": 9, "house_meta": HOUSES_META[9], "card": {"name": "XVII Звезда", "pos_label": "прямая"}},
+                {"house": 10, "house_meta": HOUSES_META[10], "card": {"name": "Король Пентаклей", "pos_label": "прямая"}},
+                {"house": 11, "house_meta": HOUSES_META[11], "card": {"name": "3 Кубков", "pos_label": "прямая"}},
+                {"house": 12, "house_meta": HOUSES_META[12], "card": {"name": "IX Отшельник", "pos_label": "прямая"}},
+            ]
+        },
+    }
+    demo_body = (
+        "ПРИМЕР ОФОРМЛЕНИЯ ВАШЕЙ ИМЕННОЙ КНИГИ ПО 12 ДОМАМ\n\n"
+        "ДОМ 1: ЛИЧНОСТЬ, ТЕЛО И ПРОЯВЛЕННОСТЬ — XIX СОЛНЦЕ (прямая)\n"
+        "Период открывает для тебя ясную, тёплую полосу: появляется внутренний огонь и желание заявить о себе без лишней скромности. "
+        "Окружающие считывают твою открытость и искренность, поэтому любые личные начинания получают живой отклик.\n"
+        "Практический шаг: выпиши три главные личные цели на ближайший месяц и сделай первый видимый шаг по каждой уже на этой неделе.\n\n"
+        "ДОМ 2: ДЕНЬГИ, НАВЫКИ И ЛИЧНЫЙ РЕСУРС — ТУЗ ПЕНТАКЛЕЙ (прямая)\n"
+        "В финансовой сфере закладывается крепкое зерно нового дохода или выгодного предложения. "
+        "Твои твёрдые навыки сейчас особенно востребованы — важно не обесценивать свой труд и спокойно называть достойную цену.\n"
+        "Практический шаг: пересмотри свой прайс или список услуг и отложи 10% с ближайшего поступления в личный резерв.\n\n"
+        "...\n"
+        "(В полной версии книги здесь идут подробные разборы всех 12 домов по этажам жизни, глубокий разбор узлов внимания с доп. картами, "
+        "сводка по 5 сферам, главный урок периода и все ответы на твои личные уточняющие вопросы)."
+    )
+    return generate_pdf_bytes(demo_user, demo_reading, demo_body)
 
 
 def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
@@ -1026,7 +1068,8 @@ def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
     if unfinished_id:
         rows.append([InlineKeyboardButton(text="▶️ Продолжить незаконченный расклад", callback_data=f"h12_resume:{unfinished_id}")])
     rows.extend([
-        [InlineKeyboardButton(text=f"🌌 12 домов Таро ({PRICE_12_HOUSES} ⭐)", callback_data="menu:12houses")],
+        [InlineKeyboardButton(text="🌌 12 домов Таро (от 200 ⭐)", callback_data="menu:12houses")],
+        [InlineKeyboardButton(text="👀 Посмотреть пример PDF-книги", callback_data="menu:demo_pdf")],
         [InlineKeyboardButton(text="📂 Мои расклады и PDF", callback_data="menu:my_readings")],
         [InlineKeyboardButton(text="🔮 Чакровый аудит (скоро открытие)", callback_data="menu:chakras_soon")],
         [InlineKeyboardButton(text="👤 Мой профиль", callback_data="menu:profile")],
@@ -1049,7 +1092,7 @@ def kb_zodiac() -> InlineKeyboardMarkup:
 
 
 def kb_12_mode(is_admin: bool, has_guest: bool = False) -> InlineKeyboardMarkup:
-    tag = "Бесплатно (Админ)" if is_admin else f"{PRICE_12_HOUSES} ⭐"
+    tag = "Бесплатно (Админ)" if is_admin else "от 200 ⭐"
     guest_btn = (
         InlineKeyboardButton(text="🔄 Вернуть расклад на себя", callback_data="h12_guest:clear")
         if has_guest
@@ -1067,12 +1110,15 @@ def kb_12_mode(is_admin: bool, has_guest: bool = False) -> InlineKeyboardMarkup:
     ])
 
 
-def kb_periods() -> InlineKeyboardMarkup:
+def kb_periods(is_admin: bool = False) -> InlineKeyboardMarkup:
+    def p_tag(key: str) -> str:
+        return "Бесплатно (Админ)" if is_admin else f"{PERIOD_PRICES[key]} ⭐"
+
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⚡ Тактика на 1 месяц", callback_data="h12_per:Тактика на 1 месяц")],
-        [InlineKeyboardButton(text="📆 На 3 месяца", callback_data="h12_per:Ближайшие 3 месяца")],
-        [InlineKeyboardButton(text="🌗 На полгода", callback_data="h12_per:Ближайшие 6 месяцев")],
-        [InlineKeyboardButton(text="🌍 Стратегия на год", callback_data="h12_per:Предстоящий год")],
+        [InlineKeyboardButton(text=f"⚡ Тактика на 1 месяц — {p_tag('Тактика на 1 месяц')}", callback_data="h12_per:Тактика на 1 месяц")],
+        [InlineKeyboardButton(text=f"📆 На 3 месяца — {p_tag('Ближайшие 3 месяца')}", callback_data="h12_per:Ближайшие 3 месяца")],
+        [InlineKeyboardButton(text=f"🌗 На полгода — {p_tag('Ближайшие 6 месяцев')}", callback_data="h12_per:Ближайшие 6 месяцев")],
+        [InlineKeyboardButton(text=f"🌍 Стратегия на год — {p_tag('Предстоящий год')}", callback_data="h12_per:Предстоящий год")],
         [InlineKeyboardButton(text="⬅️ Назад к выбору темы", callback_data="menu:12houses")],
     ])
 
@@ -1085,6 +1131,7 @@ def kb_final_actions(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
     buttons = []
     if q_left > 0:
         buttons.append([InlineKeyboardButton(text=f"✍️ Задать уточняющий вопрос (осталось {q_left})", callback_data=f"h12_ask:{reading_id}")])
+    buttons.append([InlineKeyboardButton(text="📖 Оглавление (перечитать этапы)", callback_data=f"h12_toc:{reading_id}")])
     buttons.append([InlineKeyboardButton(text="📄 Скачать полный расклад в PDF", callback_data=f"h12_pdf:{reading_id}")])
     buttons.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="menu:home")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
@@ -1224,7 +1271,62 @@ async def cb_profile_reset(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:chakras_soon")
 async def cb_chakras_soon(call: CallbackQuery) -> None:
     await call.answer("Чакровый аудит сейчас в финальной сборке — скоро откроем доступ!", show_alert=True)
-    
+
+@router.callback_query(F.data == "menu:demo_pdf")
+async def cb_demo_pdf(call: CallbackQuery) -> None:
+    await call.answer("Готовлю образец именной книги...")
+    pdf_bytes = generate_demo_pdf_bytes()
+    doc = BufferedInputFile(pdf_bytes, filename="Primer_Knigi_12_Domov.pdf")
+    await call.message.answer_document(
+        document=doc,
+        caption="👀 Вот так аккуратно оформляется твоя личная PDF-книга после расклада — все 12 домов, разбор узлов внимания и ответы на твои вопросы в одном файле.",
+    )
+
+
+@router.callback_query(F.data.startswith("h12_toc:"))
+async def cb_12_toc(call: CallbackQuery) -> None:
+    reading_id = int(call.data.split(":")[1])
+    reading = get_reading(reading_id)
+    if not reading or reading["user_id"] != call.from_user.id:
+        await call.answer("Расклад не найден.", show_alert=True)
+        return
+    stages = reading.get("stage_texts") or {}
+    stage_buttons = [
+        ("Этап 1 (Дома 1–3)", "s1"),
+        ("Этап 2 (Дома 4–6)", "s2"),
+        ("Этап 3 (Дома 7–9)", "s3"),
+        ("Этап 4 (Дома 10–12)", "s4"),
+        ("Этап 5А (Главное и сферы)", "s5a"),
+        ("Этап 5Б (Общая картина)", "s5b"),
+    ]
+    rows = []
+    for title, code in stage_buttons:
+        if title in stages:
+            rows.append([InlineKeyboardButton(text=f"📄 {title}", callback_data=f"h12_view:{reading_id}:{code}")])
+    rows.append([InlineKeyboardButton(text="⬅️ Назад к итогам расклада", callback_data=f"h12_open:{reading_id}")])
+    await call.message.edit_text("📖 Выбери любой этап расклада, чтобы перечитать его прямо здесь:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("h12_view:"))
+async def cb_12_view_saved_stage(call: CallbackQuery) -> None:
+    _, rid_str, code = call.data.split(":")
+    reading_id = int(rid_str)
+    reading = get_reading(reading_id)
+    if not reading or reading["user_id"] != call.from_user.id:
+        await call.answer("Расклад не найден.", show_alert=True)
+        return
+    code_map = {
+        "s1": "Этап 1 (Дома 1–3)",
+        "s2": "Этап 2 (Дома 4–6)",
+        "s3": "Этап 3 (Дома 7–9)",
+        "s4": "Этап 4 (Дома 10–12)",
+        "s5a": "Этап 5А (Главное и сферы)",
+        "s5b": "Этап 5Б (Общая картина)",
+    }
+    text = (reading.get("stage_texts") or {}).get(code_map.get(code, ""), "Этот блок ещё не открыт.")
+    back_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📖 Вернуться к оглавлению", callback_data=f"h12_toc:{reading_id}")]])
+    await send_or_edit_long(call.message, text, reply_markup=back_kb)
+
 @router.callback_query(F.data == "menu:my_readings")
 async def cb_my_readings(call: CallbackQuery) -> None:
     items = get_user_readings(call.from_user.id, limit=7)
@@ -1275,14 +1377,15 @@ async def render_12houses_menu(target_msg: Message, user_id: int, state: FSMCont
     text = (
         f"🌌 Большой 12-домный расклад Таро\n"
         f"Гадаем на: {who}\n\n"
-        "Что входит в работу:\n"
-        "• Разбор всех 12 домов по этажам жизни, стихиям и характеру арканов;\n"
+        "Что входит в работу (по глубине заменяет полноценную часовую консультацию):\n"
+        "• Пошаговый разбор всех 12 домов по этажам жизни — открывается удобными частями, чтобы не утонуть в тексте;\n"
         "• Дополнительные карты в самые напряжённые узлы (причина затыка и мягкий выход);\n"
         "• Сводка по 5 сферам, зона опоры и главный урок периода;\n"
         "• До 2 персональных уточняющих вопросов по раскладу;\n"
-        "• Именной PDF-гайд со всеми разборами и ответами на вопросы.\n\n"
+        "• Готовая именная PDF-книга, где всё собрано воедино на память.\n\n"
         "Выбери тему расклада:"
     )
+
     kb = kb_12_mode(is_admin, has_guest=bool(guest))
     if edit:
         await target_msg.edit_text(text, reply_markup=kb)
@@ -1381,6 +1484,7 @@ async def cb_12_resume(call: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("h12_mode:"))
 async def cb_12_mode(call: CallbackQuery, state: FSMContext) -> None:
     mode = call.data.split(":", 1)[1]
+    is_admin = call.from_user.id in ADMIN_IDS
     await state.update_data(selected_mode=mode, custom_situation="")
     if mode == "situation":
         await state.set_state(BotStates.waiting_situation)
@@ -1389,7 +1493,14 @@ async def cb_12_mode(call: CallbackQuery, state: FSMContext) -> None:
             "(Голосовые не принимаются — пиши текстом)."
         )
         return
-    await call.message.edit_text("На какой горизонт времени делаем разбор и тактику?", reply_markup=kb_periods())
+    await call.message.edit_text(
+        "На какой горизонт времени делаем разбор и тактику?\n\n"
+        "• ⚡ 1 месяц — быстрые шаги и решения «здесь и сейчас»\n"
+        "• 📆 3 месяца — разворот ситуации и корректировка курса\n"
+        "• 🌗 Полгода — глубокие сдвиги и перестройка процессов\n"
+        "• 🌍 Год — главный вектор и большая карта всего цикла",
+        reply_markup=kb_periods(is_admin),
+    )
 
 
 @router.message(BotStates.waiting_situation)
@@ -1397,15 +1508,17 @@ async def msg_12_situation(message: Message, state: FSMContext) -> None:
     if not message.text:
         await message.answer("Пожалуйста, опиши ситуацию текстом (голосовые не обрабатываются).")
         return
+    is_admin = message.from_user.id in ADMIN_IDS
     query_text = message.text.strip()[:1200]
     await state.update_data(selected_mode="situation", custom_situation=query_text)
     await state.set_state(None)
-    await message.answer("На какой горизонт времени разбираем эту ситуацию и строим тактику?", reply_markup=kb_periods())
+    await message.answer("На какой горизонт времени разбираем эту ситуацию и строим тактику?", reply_markup=kb_periods(is_admin))
 
 
 @router.callback_query(F.data.startswith("h12_per:"))
 async def cb_12_period_chosen(call: CallbackQuery, state: FSMContext) -> None:
     raw_period = call.data.split(":", 1)[1]
+    amount = PERIOD_PRICES.get(raw_period, PRICE_12_HOUSES)
     period = format_period_with_dates(raw_period)
     data = await state.get_data()
     mode = data.get("selected_mode", "period")
@@ -1419,7 +1532,7 @@ async def cb_12_period_chosen(call: CallbackQuery, state: FSMContext) -> None:
         "situation": f"Ситуация: {sit} | Горизонт: {period}",
     }
     period_or_query = mode_labels.get(mode, period)
-    await initiate_12_payment_or_start(call.message, call.from_user.id, mode, period_or_query, edit=True, guest_profile=guest)
+    await initiate_12_payment_or_start(call.message, call.from_user.id, mode, period_or_query, edit=True, guest_profile=guest, amount=amount)
 
 
 PENDING_QUERIES: Dict[int, Tuple[str, str, Optional[Dict[str, str]]]] = {}
@@ -1432,6 +1545,7 @@ async def initiate_12_payment_or_start(
     period_or_query: str,
     edit: bool,
     guest_profile: Optional[Dict[str, str]] = None,
+    amount: int = PRICE_12_HOUSES,
 ) -> None:
     if user_id in ADMIN_IDS:
         wait_msg = (
@@ -1449,8 +1563,9 @@ async def initiate_12_payment_or_start(
         description="12 домов + доп. карты в проблемные узлы + 2 уточняющих вопроса + PDF-гайд.",
         payload=f"pay_12houses:{order_id}",
         currency="XTR",
-        prices=[LabeledPrice(label="12 домов Таро", amount=PRICE_12_HOUSES)],
+        prices=[LabeledPrice(label="12 домов Таро", amount=amount)],
     )
+
 
 
 @router.pre_checkout_query()
