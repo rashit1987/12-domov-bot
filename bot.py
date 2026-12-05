@@ -918,7 +918,6 @@ def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
         f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']} (стихия: {user['zodiac_element']}).\n"
         f"Сегодняшняя дата: {today_str}. Запрос и горизонт: {reading['period_or_query']}.\n"
         "ПРАВИЛО ВРЕМЕНИ: описывай предстоящий период и шаги строго в БУДУЩЕМ времени.\n\n"
-        f"Запрос: {reading['period_or_query']}.\n\n"
         f"Кратко из предыдущего блока (не противоречь):\n{stage_5a_text}\n\n"
         "Скрытая аналитика круга (переведи в простой человеческий смысл БЕЗ терминов «полусферы, кресты, тригоны, оппозиции» и БЕЗ цифр/процентов):\n"
         f"- Стихии: {an['elements']}\n"
