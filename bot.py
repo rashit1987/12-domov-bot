@@ -786,9 +786,13 @@ def format_period_with_dates(period_label: str) -> str:
     return f"{period_label} ({now.strftime('%d.%m.%Y')} — {end_dt.strftime('%d.%m.%Y')})"
 
 def get_mode_instruction(mode: str, period_or_query: str) -> str:
+    today_str = datetime.now().strftime("%d.%m.%Y")
     base_core = (
+        f"Сегодняшняя дата: {today_str}. "
         "Веди человека с полного нуля к поставленной цели через бережную работу над собой, "
         "своими реакциями, состоянием и личными шагами (без опоры на готовую команду, связи или капитал). "
+        f"ПРАВИЛО ВРЕМЕНИ ДЛЯ ВСЕГО РАСКЛАДА: говори о событиях, векторе и шагах на отрезке «{period_or_query}» строго в БУДУЩЕМ времени "
+        "(«впереди откроется…», «потребуется…», «принесёт…») — запрещено писать о будущем периоде в настоящем или прошедшем времени. "
     )
     if mode == "period":
         return (
@@ -909,8 +913,11 @@ def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     user = get_reading_subject(user, reading)
     an = reading["spread"]["analytics"]
     stage_5a_text = reading["stage_texts"].get("Этап 5А (Главное и сферы)", "")[:800]
+    today_str = datetime.now().strftime("%d.%m.%Y")
     return (
         f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']} (стихия: {user['zodiac_element']}).\n"
+        f"Сегодняшняя дата: {today_str}. Запрос и горизонт: {reading['period_or_query']}.\n"
+        "ПРАВИЛО ВРЕМЕНИ: описывай предстоящий период и шаги строго в БУДУЩЕМ времени.\n\n"
         f"Запрос: {reading['period_or_query']}.\n\n"
         f"Кратко из предыдущего блока (не противоречь):\n{stage_5a_text}\n\n"
         "Скрытая аналитика круга (переведи в простой человеческий смысл БЕЗ терминов «полусферы, кресты, тригоны, оппозиции» и БЕЗ цифр/процентов):\n"
