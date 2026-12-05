@@ -1326,6 +1326,7 @@ def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text="▶️ Продолжить незаконченный расклад", callback_data=f"h12_resume:{unfinished_id}")])
     rows.extend([
         [InlineKeyboardButton(text="🌌 12 домов Таро (от 200 ⭐)", callback_data="menu:12houses")],
+        [InlineKeyboardButton(text="🧘 Чакровый аудит (250 ⭐)", callback_data="menu:chakras")],
         [InlineKeyboardButton(text="👀 Посмотреть пример PDF-книги", callback_data="menu:demo_pdf")],
         [InlineKeyboardButton(text="📂 Мои расклады и PDF", callback_data="menu:my_readings")],
         [InlineKeyboardButton(text="🌌 Наша экосистема", callback_data="menu:ecosystem")],
@@ -1935,6 +1936,15 @@ async def on_successful_payment(message: Message) -> None:
         except ValueError:
             pass
     mode, pq, guest_profile = order_data or ("period", "Ближайшие 3 месяца", None)
+    if payload.startswith("pay_chakras:"):
+        from chakras import start_chakra_reading_execution
+
+        c_mode = mode.replace("chakra_", "") if mode.startswith("chakra_") else "checkup"
+        partner_p = (guest_profile or {}).get("partner") if isinstance(guest_profile, dict) else None
+        wait_msg = await message.answer("✅ Оплата принята! Настраиваюсь на твои центры и собираю Нижний контур (чакры 1–3)...")
+        await start_chakra_reading_execution(wait_msg, uid, c_mode, pq, partner_profile=partner_p)
+        return
+
     if NOTIFY_ENABLED:
         uname = f"@{message.from_user.username}" if message.from_user.username else str(uid)
         note_text = (
@@ -2148,6 +2158,8 @@ async def main() -> None:
     init_db()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=None))
     dp = Dispatcher(storage=MemoryStorage())
+    from chakras import chakras_router
+    dp.include_router(chakras_router)
     dp.include_router(router)
     logger.info("Бот запущен...")
     await dp.start_polling(bot)
