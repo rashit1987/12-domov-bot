@@ -2869,11 +2869,12 @@ async def cb_chakra_step(call: CallbackQuery) -> None:
         err_prefix = "Сейчас связь с потоком карт временно прервалась"
 
         if step == "s1":
+            subject = get_reading_subject(user, reading) if reading.get("mode") != "pair" else user
             raw_text = await _ask_chakra_ai(build_chakra_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Нижний контур: тело, опора и воля (чакры 1–3)"), max_tokens=2100)
             if raw_text.startswith(err_prefix):
                 await send_or_edit_long(wait_msg, raw_text, reply_markup=kb_chakra_next(reading_id, "s1", "🔄 Попробовать ещё раз"))
                 return
-            full_s1 = f"🧘 ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)\nДля кого: {user['display_name']} ({user['zodiac']})\nФормат: {reading['period_or_query']}\n{'—' * 24}\n\n" + raw_text
+            full_s1 = f"🧘 ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)\nДля кого: {subject['display_name']} ({subject['zodiac']})\nФормат: {reading['period_or_query']}\n{'—' * 24}\n\n" + raw_text
             save_stage_text(reading_id, "Этап 1 (Нижний контур 1–3)", full_s1)
             await send_or_edit_long(wait_msg, full_s1, reply_markup=kb_chakra_next(reading_id, "s2", "➡️ Открыть Верхний контур (чакры 4–7)"))
         elif step == "s2":
