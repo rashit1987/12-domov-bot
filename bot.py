@@ -6,6 +6,7 @@ import random
 import re
 import sqlite3
 import zlib
+from fpdf import FPDF
 from urllib.parse import quote
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -991,9 +992,6 @@ def build_free_pdf_text(reading: Dict[str, Any]) -> str:
     return "\n\n".join(blocks)
 
 
-from fpdf import FPDF
-
-
 class BookPDF(FPDF):
     def header(self) -> None:
         if self.page_no() == 1:
@@ -1839,13 +1837,32 @@ async def cmd_stats(message: Message) -> None:
     with db_connect() as conn:
         users_cnt = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         readings_cnt = conn.execute("SELECT COUNT(*) FROM readings").fetchone()[0]
-    await message.answer(f"📊 Статистика «12 Домов»:\nПользователей в базе: {users_cnt}\nВсего создано раскладов: {readings_cnt}")
+        stars_sum = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM payments").fetchone()[0]
+    await message.answer(
+        f"📊 Статистика «12 Домов»:\n"
+        f"• Пользователей в базе: {users_cnt}\n"
+        f"• Всего создано раскладов: {readings_cnt}\n"
+        f"• Принято оплат: {stars_sum} ⭐"
+    )
 
 
 @router.message(F.successful_payment)
 async def on_successful_payment(message: Message) -> None:
     uid = message.from_user.id
-    payload = message.successful_payment.invoice_payload or ""
+    sp = message.successful_payment
+    charge_id = sp.telegram_payment_charge_id or f"manual_{uid}_{int(datetime.utcnow().timestamp())}"
+    payload = sp.invoice_payload or ""
+
+    with db_connect() as conn:
+        exists = conn.execute("SELECT 1 FROM payments WHERE charge_id = ?", (charge_id,)).fetchone()
+        if exists:
+            logger.warning(f"Повторный апдейт платежа {charge_id} от {uid} проигнорирован.")
+            return
+        conn.execute(
+            "INSERT INTO payments (charge_id, user_id, amount, payload, created_at) VALUES (?, ?, ?, ?, ?)",
+            (charge_id, uid, sp.total_amount, payload, datetime.utcnow().isoformat()),
+        )
+
     order_data = None
     if ":" in payload:
         try:
@@ -1857,7 +1874,7 @@ async def on_successful_payment(message: Message) -> None:
     if NOTIFY_ENABLED:
         uname = f"@{message.from_user.username}" if message.from_user.username else str(uid)
         note_text = (
-            f"💰 Оплата в «12 Домах»: {message.successful_payment.total_amount} ⭐\n"
+            f"💰 Оплата в «12 Домах»: {sp.total_amount} ⭐\n"
             f"Клиент: {uname} (ID: {uid})\n"
             f"Запрос: {pq}"
         )
