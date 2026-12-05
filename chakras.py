@@ -4,7 +4,6 @@ import os
 import random
 import re
 from typing import Any, Dict, List, Optional
-
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -625,8 +624,16 @@ async def cb_chakra_step(call: CallbackQuery) -> None:
             pass
         wait_msg = await call.message.answer("⏳ Считываю следующий контур чакр...")
         err_prefix = "Сейчас связь с потоком карт временно прервалась"
+        if step == "s1":
+            raw_text = await _ask_chakra_ai(build_chakra_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Нижний контур: тело, опора и воля (чакры 1–3)"), max_tokens=2100)
+            if raw_text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, raw_text, reply_markup=kb_chakra_next(reading_id, "s1", "🔄 Попробовать ещё раз"))
+                return
+            full_s1 = f"🧘 ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)\nДля кого: {user['display_name']} ({user['zodiac']})\nФормат: {reading['period_or_query']}\n{'—' * 24}\n\n" + raw_text
+            save_stage_text(reading_id, "Этап 1 (Нижний контур 1–3)", full_s1)
+            await send_or_edit_long(wait_msg, full_s1, reply_markup=kb_chakra_next(reading_id, "s2", "➡️ Открыть Верхний контур (чакры 4–7)"))
+        elif step == "s2":
 
-        if step == "s2":
             text = await _ask_chakra_ai(build_chakra_stage_prompt(user, reading, [4, 5, 6, 7], "Этап 2. Верхний контур: сердце, голос и смыслы (чакры 4–7)"), max_tokens=2300)
             if text.startswith(err_prefix):
                 await send_or_edit_long(wait_msg, text, reply_markup=kb_chakra_next(reading_id, "s2", "🔄 Попробовать ещё раз"))
