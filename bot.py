@@ -2583,6 +2583,9 @@ async def cb_chakra_skip_sit(call: CallbackQuery, state: FSMContext) -> None:
 
 @chakras_router.message(ChakraStates.waiting_situation)
 async def msg_chakra_situation(message: Message, state: FSMContext) -> None:
+    if message.text and message.text.strip().startswith("/"):
+        await cmd_start(message, state)
+        return
     if not message.text:
         await message.answer("Напиши, пожалуйста, текстом.")
         return
@@ -2756,8 +2759,8 @@ async def main() -> None:
     init_db()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=None))
     dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(router)
     dp.include_router(chakras_router)
+    dp.include_router(router)
     logger.info("Бот запущен...")
     await dp.start_polling(bot)
 
