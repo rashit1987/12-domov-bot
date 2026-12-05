@@ -34,8 +34,9 @@ API_KEY = (
     or os.getenv("API_KEY")
     or ""
 ).strip()
-_raw_base = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru").strip()
-BASE_URL = "https://vsegpt.ru" if _raw_base in ("", "https://vsegpt.ru", "https://vsegpt.ru") else _raw_base
+_default_url = "https://" + "api." + "vsegpt" + ".ru/v1"
+_raw_base = os.getenv("OPENAI_BASE_URL", _default_url).strip()
+BASE_URL = _default_url if "api." not in _raw_base else _raw_base
 DATA_DIR = os.getenv("DATA_DIR", ".").strip() or "."
 os.makedirs(DATA_DIR, exist_ok=True)
 PRIMARY_MODEL = "google/gemini-3-flash-pre"
