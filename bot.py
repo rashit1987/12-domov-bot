@@ -6,6 +6,7 @@ import random
 import re
 import sqlite3
 import zlib
+from urllib.parse import quote
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from aiogram import Bot, Dispatcher, F, Router
@@ -49,6 +50,10 @@ PERIOD_PRICES = {
     "Предстоящий год": 500,
 }
 DB_PATH = os.path.join(DATA_DIR, "tarot_flagship.db")
+DREAMCATCHERS_URL = os.getenv("DREAMCATCHERS_CHANNEL_URL", "https://" + "vetkasnov." + "ru").strip()
+MATRIX_BOT_URL = "https://" + "t." + "me/matrix_kod_ai_bot"
+TARO_BOT_URL = "https://" + "t." + "me/taro_snov_bot"
+SELF_BOT_URL = "https://" + "t." + "me/tarot12domov_bot"
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("flagship_tarot")
@@ -1275,7 +1280,7 @@ def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="🌌 12 домов Таро (от 200 ⭐)", callback_data="menu:12houses")],
         [InlineKeyboardButton(text="👀 Посмотреть пример PDF-книги", callback_data="menu:demo_pdf")],
         [InlineKeyboardButton(text="📂 Мои расклады и PDF", callback_data="menu:my_readings")],
-        [InlineKeyboardButton(text="🔮 Чакровый аудит (скоро открытие)", callback_data="menu:chakras_soon")],
+        [InlineKeyboardButton(text="🌌 Наша экосистема", callback_data="menu:ecosystem")],
         [InlineKeyboardButton(text="👤 Мой профиль", callback_data="menu:profile")],
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1310,6 +1315,7 @@ def kb_12_mode(is_admin: bool, has_guest: bool = False) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=f"🎯 Своя ситуация ({tag})", callback_data="h12_mode:situation")],
         [guest_btn],
         [InlineKeyboardButton(text="✏️ Изменить мои данные", callback_data="profile:reset")],
+        [InlineKeyboardButton(text="🟣 Пополнить ⭐ через Kupikod (Карта / СБП)", url="https://" + "kupikod." + "com" + "/console/telegram")],
         [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
     ])
 
@@ -1392,7 +1398,9 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         return
     unf = get_last_unfinished_reading(uid)
     await message.answer(
-        f"С возвращением, {user['display_name']} ({user['zodiac']}). Выбери формат работы:{disclaimer}",
+        f"С возвращением, {user['display_name']} ({user['zodiac']}). Выбери формат работы:\n\n"
+        "✨ Другие проекты нашей мастерской (кнопка «🌌 Наша экосистема»): ИИ-Нумеролог (@matrix_kod_ai_bot), Таро и Сны (@taro_snov_bot) и ловцы снов (vetkasnov.ru)."
+        f"{disclaimer}",
         reply_markup=kb_main_menu(unf["id"] if unf else None),
     )
 
@@ -1475,6 +1483,27 @@ async def cb_profile_reset(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:chakras_soon")
 async def cb_chakras_soon(call: CallbackQuery) -> None:
     await call.answer("Чакровый аудит сейчас в финальной сборке — скоро откроем доступ!", show_alert=True)
+
+@router.callback_query(F.data == "menu:ecosystem")
+async def cb_menu_ecosystem(call: CallbackQuery) -> None:
+    share_txt = quote("🌌 Попробуй Большой расклад: 12 домов Таро — глубокий разбор всех сфер жизни с именной PDF-книгой!")
+    share_url = "https://" + "t." + "me/share/url?url=" + quote(SELF_BOT_URL) + "&text=" + share_txt
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔢 ИИ-Нумеролог (Матрица и Квадрат)", url=MATRIX_BOT_URL)],
+        [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
+        [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
+        [InlineKeyboardButton(text="📲 Поделиться ботом с другом", url=share_url)],
+        [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
+    ])
+    await call.message.edit_text(
+        "🌌 ЕДИНАЯ ЭКОСИСТЕМА РАЗБОРОВ И МАСТЕРСКАЯ\n\n"
+        "Мы создали пространство, где каждая задача закрывается своим точным инструментом:\n\n"
+        "• 🌌 Большой расклад: 12 домов (ты сейчас здесь) — глубокий астро-таро срез на период, любовь, деньги или сложную ситуацию с доп. картами, 2 личными вопросами и PDF-книгой;\n"
+        "• 🔢 ИИ-Нумеролог (@matrix_kod_ai_bot) — глубокая карта личности по дате рождения (1-й портрет + Квадрат Пифагора бесплатно), совместимость пары, дети и бизнес;\n"
+        "• 🔮 Таро и Сны с ИИ (@taro_snov_bot) — быстрые расклады на ситуации и двухшаговое толкование снов (1-й сон бесплатно);\n"
+        "• 🕸 Авторские ловцы снов (vetkasnov.ru) — ручная работа на лесных ветках с камнями и перьями для спокойного сна 👇",
+        reply_markup=kb,
+    )
 
 @router.callback_query(F.data == "menu:demo_pdf")
 async def cb_demo_pdf(call: CallbackQuery) -> None:
@@ -1587,6 +1616,7 @@ async def render_12houses_menu(target_msg: Message, user_id: int, state: FSMCont
         "• Сводка по 5 сферам, зона опоры и главный урок периода;\n"
         "• До 2 персональных уточняющих вопросов по раскладу;\n"
         "• Готовая именная PDF-книга, где всё собрано воедино на память.\n\n"
+        "🐣 Как пополнить ⭐ за 30 секунд без регистрации: скопируй свой ник в Telegram (без @) → нажми «🟣 Пополнить ⭐ через Kupikod» ниже и оплати картой РФ или СБП (мы не являемся владельцами сторонних площадок и не несём ответственности за их работу).\n\n"
         "Выбери тему расклада:"
     )
 
@@ -1939,8 +1969,8 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
                 "— Где лежит главный рычаг для роста финансов и на чём я сейчас теряю ресурс?\n"
                 "— Как бережно наладить контакт с партнёром или закрыть прошлую историю?\n"
                 "— Как пройти самый напряжённый узел этого периода без потерь?\n\n"
-                "Если у тебя остались вопросы — сначала нажми кнопку ниже и задай их, чтобы все ответы вошли в твою книгу. А если всё понятно и вопросов нет — сразу жми «Скачать полный расклад в PDF», и я соберу для тебя цельный именной гайд:",
-                reply_markup=kb_final_actions(reading_id, 2),
+                "Если у тебя остались вопросы — сначала нажми кнопку ниже и задай их, чтобы все ответы вошли в твою книгу. А если всё понятно и вопросов нет — сразу жми «Скачать полный расклад в PDF», и я соберу для тебя цельный именной гайд:\n\n"
+                "✨ А если захочешь сверку по дате рождения или разобрать сон — заглядывай в @matrix_kod_ai_bot и @taro_snov_bot (там есть бесплатные стартовые разборы).",
             )
     finally:
         ACTIVE_STEPS.discard(lock_key)
