@@ -765,8 +765,9 @@ def get_mode_instruction(mode: str, period_or_query: str) -> str:
     if mode == "purpose":
         return (
             f"ОПТИКА ПРЕДНАЗНАЧЕНИЯ, РЕАЛИЗАЦИИ И ДЕНЕГ ({period_or_query}): "
-            "Каждый из 12 домов рассматривай строго через призму дела, талантов, запуска новых проектов, смены роли, работы и финансового роста на заданном горизонте времени. "
-            "Покажи, на чём клиент может зарабатывать, где его суперсила, как проявляться и где утекают деньги и время."
+            "Сохраняй тёплый, добродушный и вдохновляющий тон наставника (без сухого бизнес-тренерства). "
+            "Каждый из 12 домов раскрой через призму дела по душе, талантов, запуска новых проектов, работы и финансового роста на заданном горизонте времени. "
+            "Бережно покажи, на чём клиент может зарабатывать с удовольствием, в чём его природная опора и где сейчас незаметно утекают силы и деньги."
         )
     if mode == "love":
         return (
@@ -816,9 +817,10 @@ def build_houses_stage_prompt(
 - ЗАПРЕЩЕНЫ любые вступительные фразы перед первым домом («Переходим к экватору...», «Привет...»). Начинай сразу с заголовка первого дома.
 - Раскрой каждый из трёх домов ровно и без перекосов по объёму (не сдувайся к концу этапа):
   1) Заголовок: ДОМ №: НАЗВАНИЕ — КАРТА (прямая/перевёрнутая).
-  2) Основной вектор и 2–3 ключевых этажа дома (отдельными короткими абзацами по 2–3 хлёстких предложения: суть аркана, стихии и конкретика по этажам). Если дом в списке напряжённых ({spread['problem_house_nums']}), добавь в конце: (Зона особого внимания — вскроем доп. картами в финале).
+  2) Основной вектор и 2–3 ключевых этажа дома (отдельными короткими абзацами по 2–3 тёплых, живых и точных предложения: суть аркана, стихии и конкретика по этажам с доброй поддержкой). Если дом в списке напряжённых ({spread['problem_house_nums']}), добавь в конце: (Зона особого внимания — вскроем доп. картами в финале).
   3) С новой строки: Практический шаг: 1–2 конкретных, приземлённых действия без воды.
 """
+
 def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     user = get_reading_subject(user, reading)
     spread = reading["spread"]
@@ -883,6 +885,7 @@ def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
         "2) КАК СФЕРЫ ВЛИЯЮТ ДРУГ НА ДРУГА: какие области жизни на этом отрезке времени тянут и подпитывают друг друга (и кто из людей в раскладе играет ключевую роль — сам клиент или люди рядом).\n"
         "3) В ЧЬИХ РУКАХ РУЛЬ: на чём держать главный фокус — на внутренней сборке или на активном выходе в люди, и насколько результат зависит от твоих личных шагов."
     )
+    
 def build_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str) -> str:
     user = get_reading_subject(user, reading)
     spread = reading["spread"]
@@ -890,15 +893,27 @@ def build_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str
         f"Дом {h['house']} ({h['house_meta']['name']}): {h['card']['name']} ({h['card']['pos_label']})"
         for h in spread["houses"]
     )
+    extra_notes = []
+    for hn in spread["problem_house_nums"]:
+        h_item = next(h for h in spread["houses"] if h["house"] == hn)
+        if len(h_item.get("extra_cards", [])) >= 2:
+            ec1, ec2 = h_item["extra_cards"][0], h_item["extra_cards"][1]
+            extra_notes.append(
+                f"Дом {hn} (узел внимания): причина — {ec1['name']} ({ec1['pos_label']}), мягкий выход — {ec2['name']} ({ec2['pos_label']})."
+            )
+    prev_qa = "\n".join(f"- Вопрос: {x['q']} -> Ответ: {x['a'][:250]}..." for x in (reading.get("qa") or []))
+
     return (
         f"Клиент: {user['display_name']}, пол: {user['gender']}, знак зодиака: {user['zodiac']}.\n"
         f"Исходный запрос расклада: {reading['period_or_query']}.\n"
         f"Квинтэссенция: {spread['quintessence']['name']}.\n\n"
         f"Выпавшие карты по 12 домам:\n{cards_summary}\n\n"
-        f"Уточняющий вопрос клиента по этому раскладу:\n«{question}»\n\n"
+        f"Дополнительные карты в узлах внимания:\n" + ("\n".join(extra_notes) or "нет") + "\n\n"
+        f"Предыдущие уточняющие вопросы в этом раскладе:\n{prev_qa or 'это первый вопрос'}\n\n"
+        f"Новый уточняющий вопрос клиента по этому раскладу:\n«{question}»\n\n"
         "ЗАДАЧА:\n"
-        "СТРОГО ЗАПРЕЩЕНО здороваться («Привет», «Доброго дня», «Рашит, здравствуй» и т.д.) — вы уже в середине диалога, отвечай сразу по сути вопроса.\n"
-        "Ответь тепло, глубоко и предметно, опираясь строго на конкретные дома и карты этого расклада (укажи, какие именно дома дают ответ). Разбери:\n"
+        "СТРОГО ЗАПРЕЩЕНО здороваться («Привет», «Доброго дня», «Здравствуй» и т.д.) — мы уже в середине диалога, отвечай сразу по сути вопроса.\n"
+        "Ответь тепло, глубоко и предметно, опираясь строго на конкретные дома, доп. карты и базовые арканы этого расклада (укажи, какие именно дома дают ответ). Разбери:\n"
         "1) В чём реальная причина или текущий узел по этому вопросу;\n"
         "2) На что обратить внимание и что скорректировать в поведении/фокусе;\n"
         "3) 2–3 конкретных, экологичных шага в реальности."
@@ -1103,7 +1118,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         upsert_user(uid, username=message.from_user.username)
         await message.answer(
             "Привет. Я помогу разложить твой период или сложную жизненную ситуацию по 12 домам Таро — глубоко, тепло, без воды и запугивания.\n\n"
-            "Для начала выбери свой пол, чтобы я обращался в правильном роде и точно считывал роли людей в раскладе:"
+            "Для начала выбери свой пол, чтобы я обращался к тебе правильно и точно считывал роли людей в раскладе:"
             f"{disclaimer}",
             reply_markup=kb_gender(),
         )
@@ -1453,6 +1468,9 @@ def format_stage1_header(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     )
 
 
+ACTIVE_STEPS: set[Tuple[int, str]] = set()
+
+
 async def start_12_reading_execution(
     status_msg: Message,
     user_id: int,
@@ -1466,6 +1484,9 @@ async def start_12_reading_execution(
     reading = get_reading(reading_id)
     prompt = build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)")
     raw_text = await ask_ai(prompt, max_tokens=2000)
+    if raw_text.startswith("Сейчас связь с потоком карт временно прервалась"):
+        await send_or_edit_long(status_msg, raw_text, reply_markup=kb_next_stage(reading_id, "s1", "🔄 Попробовать ещё раз"))
+        return
     text = format_stage1_header(user, reading) + raw_text
     save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
     await send_or_edit_long(status_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
@@ -1475,72 +1496,82 @@ async def start_12_reading_execution(
 async def cb_12_next_step(call: CallbackQuery) -> None:
     _, rid_str, step = call.data.split(":")
     reading_id = int(rid_str)
+    lock_key = (reading_id, step)
+    if lock_key in ACTIVE_STEPS:
+        await call.answer("Этот блок уже собирается, подожди пару секунд...")
+        return
     reading = get_reading(reading_id)
     user = get_user(call.from_user.id)
     if not reading or not user:
         await call.answer("Расклад не найден.", show_alert=True)
         return
-    await call.message.edit_reply_markup(reply_markup=None)
-    wait_msg = await call.message.answer("⏳ Собираю следующий блок расклада...")
-    err_prefix = "Сейчас связь с потоком карт временно прервалась"
+    ACTIVE_STEPS.add(lock_key)
+    try:
+        try:
+            await call.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        wait_msg = await call.message.answer("⏳ Собираю следующий блок расклада...")
+        err_prefix = "Сейчас связь с потоком карт временно прервалась"
 
-    if step == "s1":
-        raw_text = await ask_ai(build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)"), max_tokens=2000)
-        if raw_text.startswith(err_prefix):
-            await send_or_edit_long(wait_msg, raw_text, reply_markup=kb_next_stage(reading_id, "s1", "🔄 Попробовать ещё раз"))
-            return
-        text = format_stage1_header(user, reading) + raw_text
-        save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
-        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
-    elif step == "s2":
-        text = await ask_ai(build_houses_stage_prompt(user, reading, [4, 5, 6], "Этап 2. Семья, любовь и рабочий ритм (Дома 4–6)"), max_tokens=2000)
-        if text.startswith(err_prefix):
-            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "🔄 Попробовать ещё раз"))
-            return
-        save_stage_text(reading_id, "Этап 2 (Дома 4–6)", text)
-        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "➡️ Открыть Этап 3 (Дома 7–9)"))
-    elif step == "s3":
-        text = await ask_ai(build_houses_stage_prompt(user, reading, [7, 8, 9], "Этап 3. Партнёрство, кризисы и масштаб (Дома 7–9)"), max_tokens=2000)
-        if text.startswith(err_prefix):
-            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "🔄 Попробовать ещё раз"))
-            return
-        save_stage_text(reading_id, "Этап 3 (Дома 7–9)", text)
-        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "➡️ Открыть Этап 4 (Дома 10–12)"))
-    elif step == "s4":
-        text = await ask_ai(build_houses_stage_prompt(user, reading, [10, 11, 12], "Этап 4. Карьера, планы и подсознание (Дома 10–12)"), max_tokens=2000)
-        if text.startswith(err_prefix):
-            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "🔄 Попробовать ещё раз"))
-            return
-        save_stage_text(reading_id, "Этап 4 (Дома 10–12)", text)
-        await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Главное по раскладу"))
-    elif step == "s5":
-        text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2400)
-        if text_5a.startswith(err_prefix):
-            await send_or_edit_long(wait_msg, text_5a, reply_markup=kb_next_stage(reading_id, "s5", "🔄 Попробовать ещё раз"))
-            return
-        save_stage_text(reading_id, "Этап 5А (Главное и сферы)", text_5a)
-        await send_or_edit_long(wait_msg, text_5a)
+        if step == "s1":
+            raw_text = await ask_ai(build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)"), max_tokens=2000)
+            if raw_text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, raw_text, reply_markup=kb_next_stage(reading_id, "s1", "🔄 Попробовать ещё раз"))
+                return
+            text = format_stage1_header(user, reading) + raw_text
+            save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
+        elif step == "s2":
+            text = await ask_ai(build_houses_stage_prompt(user, reading, [4, 5, 6], "Этап 2. Семья, любовь и рабочий ритм (Дома 4–6)"), max_tokens=2000)
+            if text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "🔄 Попробовать ещё раз"))
+                return
+            save_stage_text(reading_id, "Этап 2 (Дома 4–6)", text)
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "➡️ Открыть Этап 3 (Дома 7–9)"))
+        elif step == "s3":
+            text = await ask_ai(build_houses_stage_prompt(user, reading, [7, 8, 9], "Этап 3. Партнёрство, кризисы и масштаб (Дома 7–9)"), max_tokens=2000)
+            if text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "🔄 Попробовать ещё раз"))
+                return
+            save_stage_text(reading_id, "Этап 3 (Дома 7–9)", text)
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "➡️ Открыть Этап 4 (Дома 10–12)"))
+        elif step == "s4":
+            text = await ask_ai(build_houses_stage_prompt(user, reading, [10, 11, 12], "Этап 4. Карьера, планы и подсознание (Дома 10–12)"), max_tokens=2000)
+            if text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "🔄 Попробовать ещё раз"))
+                return
+            save_stage_text(reading_id, "Этап 4 (Дома 10–12)", text)
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Главное по раскладу"))
+        elif step == "s5":
+            text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2400)
+            if text_5a.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, text_5a, reply_markup=kb_next_stage(reading_id, "s5", "🔄 Попробовать ещё раз"))
+                return
+            save_stage_text(reading_id, "Этап 5А (Главное и сферы)", text_5a)
+            await send_or_edit_long(wait_msg, text_5a)
 
-        wait_5b = await call.message.answer("🧭 Собираю общую картину и настрой периода...")
-        reading = get_reading(reading_id)
-        text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=1800)
-        if text_5b.startswith(err_prefix):
-            await send_or_edit_long(wait_5b, text_5b, reply_markup=kb_next_stage(reading_id, "s5", "🔄 Дособрать общую картину"))
-            return
-        save_stage_text(reading_id, "Этап 5Б (Общая картина)", text_5b)
-        await send_or_edit_long(wait_5b, text_5b)
+            wait_5b = await call.message.answer("🧭 Собираю общую картину и настрой периода...")
+            reading = get_reading(reading_id)
+            text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=1800)
+            if text_5b.startswith(err_prefix):
+                await send_or_edit_long(wait_5b, text_5b, reply_markup=kb_next_stage(reading_id, "s5", "🔄 Дособрать общую картину"))
+                return
+            save_stage_text(reading_id, "Этап 5Б (Общая картина)", text_5b)
+            await send_or_edit_long(wait_5b, text_5b)
 
-        await call.message.answer(
-            "Расклад по всем 12 домам завершён. У тебя есть 2 персональных уточняющих вопроса по этой карте — мы можем разобрать любую сферу глубже или проверить конкретный шаг.\n\n"
-            "Примеры, о чём можно спросить:\n"
-            "— Что конкретно сделать, чтобы встретить своего человека и не наступить на старые грабли?\n"
-            "— Где лежит главный рычаг для роста финансов и на чём я сейчас теряю ресурс?\n"
-            "— Как бережно наладить контакт с партнёром или закрыть прошлую историю?\n"
-            "— Как пройти самый напряжённый узел этого периода без потерь?\n\n"
-            "Если у тебя остались вопросы — сначала нажми кнопку ниже и задай их, чтобы все ответы вошли в твою книгу. А если всё понятно и вопросов нет — сразу жми «Скачать полный расклад в PDF», и я соберу для тебя цельный именной гайд:",
-            reply_markup=kb_final_actions(reading_id, 2),
-        )
-
+            await call.message.answer(
+                "Расклад по всем 12 домам завершён. У тебя есть 2 персональных уточняющих вопроса по этой карте — мы можем разобрать любую сферу глубже или проверить конкретный шаг.\n\n"
+                "Примеры, о чём можно спросить:\n"
+                "— Что конкретно сделать, чтобы встретить своего человека и не наступить на старые грабли?\n"
+                "— Где лежит главный рычаг для роста финансов и на чём я сейчас теряю ресурс?\n"
+                "— Как бережно наладить контакт с партнёром или закрыть прошлую историю?\n"
+                "— Как пройти самый напряжённый узел этого периода без потерь?\n\n"
+                "Если у тебя остались вопросы — сначала нажми кнопку ниже и задай их, чтобы все ответы вошли в твою книгу. А если всё понятно и вопросов нет — сразу жми «Скачать полный расклад в PDF», и я соберу для тебя цельный именной гайд:",
+                reply_markup=kb_final_actions(reading_id, 2),
+            )
+    finally:
+        ACTIVE_STEPS.discard(lock_key)
 
 
 @router.callback_query(F.data.startswith("h12_ask:"))
@@ -1571,11 +1602,14 @@ async def msg_12_question_answer(message: Message, state: FSMContext) -> None:
     q_text = message.text.strip()[:800]
     wait_msg = await message.answer("🔍 Смотрю по твоим домам и картам...")
     answer_text = await ask_ai(build_qa_prompt(user, reading, q_text), max_tokens=1800)
+    if answer_text.startswith("Сейчас связь с потоком карт временно прервалась"):
+        await send_or_edit_long(wait_msg, answer_text, reply_markup=kb_final_actions(reading_id, reading["questions_left"]))
+        return
     new_left = reading["questions_left"] - 1
     save_qa_entry(reading_id, q_text, answer_text, new_left)
-    save_pdf_expanded_text(reading_id, "")
     await send_or_edit_long(wait_msg, answer_text, reply_markup=kb_final_actions(reading_id, new_left))
-    
+
+
 @router.callback_query(F.data.startswith("h12_pdf:"))
 async def cb_12_download_pdf(call: CallbackQuery) -> None:
     reading_id = int(call.data.split(":")[1])
@@ -1588,12 +1622,12 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
     full_text = build_free_pdf_text(reading)
     pdf_bytes = generate_pdf_bytes(user, reading, full_text)
     subject = get_reading_subject(user, reading)
-    doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{subject['display_name']}.pdf")
+    safe_name = re.sub(r"[^\wа-яА-ЯёЁ_-]", "_", subject["display_name"]).strip("_") or "Client"
+    doc = BufferedInputFile(pdf_bytes, filename=f"12_Domov_{safe_name}.pdf")
     await call.message.answer_document(
         document=doc,
         caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.",
     )
-
 
 
 async def main() -> None:
