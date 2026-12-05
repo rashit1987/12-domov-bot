@@ -975,54 +975,148 @@ def build_free_pdf_text(reading: Dict[str, Any]) -> str:
 from fpdf import FPDF
 
 
+class BookPDF(FPDF):
+    def header(self) -> None:
+        if self.page_no() == 1:
+            return
+        self.set_font("CustomSans", size=8)
+        self.set_text_color(140, 125, 110)
+        self.cell(0, 6, "ПЕРСОНАЛЬНАЯ АСТРО-ТАРО КНИГА • 12 ДОМОВ", align="C", new_x="LMARGIN", new_y="NEXT")
+        self.set_draw_color(220, 210, 195)
+        self.line(self.l_margin, self.get_y() + 1, self.w - self.r_margin, self.get_y() + 1)
+        self.ln(5)
+
+    def footer(self) -> None:
+        self.set_y(-14)
+        self.set_font("CustomSans", size=8)
+        self.set_text_color(140, 125, 110)
+        self.cell(0, 6, f"— {self.page_no()} —", align="C")
+
+
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
     user = get_reading_subject(user, reading)
     clean_zodiac = re.sub(r"[^\w\sа-яА-ЯёЁ-]", "", user["zodiac"]).strip()
     clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
 
-    pdf = FPDF()
-    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf = BookPDF()
+    pdf.set_margins(left=22, top=20, right=22)
+    pdf.set_auto_page_break(auto=True, margin=20)
     pdf.add_page()
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     font_path = os.path.join(base_dir, "DejaVuSans.ttf")
     pdf.add_font("CustomSans", "", font_path)
-    pdf.set_font("CustomSans", size=14)
+    pdf.add_font("CustomSans", "B", font_path)
 
-    pdf.cell(0, 9, "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ", new_x="LMARGIN", new_y="NEXT")
+    # Титульная плашка с мягким тёплым фоном и рамкой
+    pdf.set_fill_color(250, 246, 240)
+    pdf.set_draw_color(195, 165, 120)
+    pdf.set_line_width(0.4)
+    start_y = pdf.get_y()
+    pdf.rect(pdf.l_margin, start_y, pdf.epw, 34, style="DF")
+
+    pdf.set_xy(pdf.l_margin + 6, start_y + 5)
+    pdf.set_font("CustomSans", "B", size=14)
+    pdf.set_text_color(65, 45, 35)
+    pdf.cell(pdf.epw - 12, 8, "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ", align="C", new_x="LMARGIN", new_y="NEXT")
+
+    pdf.set_x(pdf.l_margin + 6)
     pdf.set_font("CustomSans", size=10)
-    pdf.cell(0, 7, f"Для: {user['display_name']} ({clean_zodiac}) | Запрос: {reading['period_or_query']}", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(4)
+    pdf.set_text_color(95, 75, 60)
+    pdf.cell(pdf.epw - 12, 6, f"Для кого: {user['display_name']} ({clean_zodiac})", align="C", new_x="LMARGIN", new_y="NEXT")
 
-    pdf.cell(0, 7, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ:", new_x="LMARGIN", new_y="NEXT")
-    for h in reading["spread"]["houses"]:
+    pdf.set_x(pdf.l_margin + 6)
+    pdf.cell(pdf.epw - 12, 6, f"Запрос и период: {reading['period_or_query']}", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_y(start_y + 40)
+
+    # Блок-оглавление выпавших карт
+    pdf.set_font("CustomSans", "B", size=11)
+    pdf.set_text_color(65, 45, 35)
+    pdf.cell(0, 7, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_draw_color(195, 165, 120)
+    pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+    pdf.ln(3)
+
+    for idx_h, h in enumerate(reading["spread"]["houses"]):
         c = h["card"]
-        mark = " [Узел внимания]" if h["house"] in reading["spread"]["problem_house_nums"] else ""
+        is_prob = h["house"] in reading["spread"]["problem_house_nums"]
+        mark = "  [Узел внимания]" if is_prob else ""
         sphere = h["house_meta"]["name"].split("—")[1].strip()
-        pdf.cell(0, 6, f"Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_x(pdf.l_margin)
+        if idx_h % 2 == 0:
+            pdf.set_fill_color(248, 245, 241)
+        else:
+            pdf.set_fill_color(255, 255, 255)
+        pdf.set_font("CustomSans", "B" if is_prob else "", size=9.5)
+        pdf.set_text_color(145, 55, 45) if is_prob else pdf.set_text_color(45, 45, 45)
+        pdf.cell(pdf.epw, 6.2, f"  Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}", fill=True, new_x="LMARGIN", new_y="NEXT")
 
-    pdf.ln(6)
+    pdf.ln(8)
+
+    # Основной текст книги с акцентами на заголовки домов и практические шаги
+    section_titles = (
+        "ИТОГИ И СВОДКА ПО 5 СФЕРАМ ЖИЗНИ",
+        "ОБЩАЯ КАРТИНА И НАСТРОЙ ПЕРИОДА",
+        "ОТВЕТЫ НА ТВОИ ЛИЧНЫЕ ВОПРОСЫ",
+        "ПРИМЕР ОФОРМЛЕНИЯ ВАШЕЙ ИМЕННОЙ КНИГИ ПО 12 ДОМАМ",
+    )
+
     for para in clean_body.split("\n"):
         line = para.strip()
         if not line:
+            pdf.ln(3.5)
+            continue
+        if line.startswith("РАСКЛАД «12 ДОМОВ»") or line.startswith("Для кого:") or line.startswith("Период и запрос:") or line.startswith("———"):
+            continue
+
+        pdf.set_x(pdf.l_margin)
+        if line.startswith("ДОМ ") and ":" in line:
             pdf.ln(4)
-        else:
-            pdf.set_x(pdf.l_margin)
+            pdf.set_draw_color(215, 195, 165)
+            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+            pdf.ln(2.5)
+            pdf.set_font("CustomSans", "B", size=11)
+            pdf.set_text_color(115, 65, 35)
+            pdf.multi_cell(pdf.epw, 6.5, line)
+            pdf.ln(1)
+        elif line in section_titles or line.startswith("Вопрос "):
+            pdf.ln(5)
+            pdf.set_fill_color(246, 240, 232)
+            pdf.set_font("CustomSans", "B", size=11.5)
+            pdf.set_text_color(75, 45, 30)
+            pdf.multi_cell(pdf.epw, 7.5, f"  {line}", fill=True)
+            pdf.ln(2)
+        elif line.startswith("Практический шаг:") or line.startswith("Ответ:"):
+            pdf.set_font("CustomSans", "B", size=10)
+            pdf.set_text_color(55, 85, 65)
             pdf.multi_cell(pdf.epw, 6, line)
+            pdf.ln(1.5)
+        else:
+            pdf.set_font("CustomSans", size=10)
+            pdf.set_text_color(38, 38, 42)
+            pdf.multi_cell(pdf.epw, 6.2, line)
 
-
-    pdf.ln(6)
-    pdf.set_font("CustomSans", size=9)
+    # Книжный колонтитул мастерской в конце
+    pdf.ln(8)
+    pdf.set_draw_color(205, 185, 155)
+    pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+    pdf.ln(3)
+    pdf.set_font("CustomSans", "B", size=9)
+    pdf.set_text_color(95, 75, 60)
     pdf.set_x(pdf.l_margin)
-    pdf.cell(0, 5, "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 5, "Мастерская осознанного Таро и авторских ловцов снов  |  vetkasnov.ru", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("CustomSans", size=8.5)
+    pdf.set_text_color(120, 115, 110)
     pdf.set_x(pdf.l_margin)
     pdf.multi_cell(
         pdf.epw,
-        5,
+        4.8,
         "Разбор сформирован ИИ по авторским схемам мастерской, носит информационно-развлекательный и рекомендательный характер, "
         "не является гарантией событий и не заменяет консультацию врача, психолога, юриста или финансового советника.",
+        align="C",
     )
     return bytes(pdf.output())
+
 
 def generate_demo_pdf_bytes() -> bytes:
     demo_user = {"display_name": "Алина (Образец)", "zodiac": "Весы"}
