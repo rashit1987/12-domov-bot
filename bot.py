@@ -496,6 +496,17 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS payments (
+                charge_id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
 
 
 def get_user(user_id: int) -> Optional[Dict[str, Any]]:
@@ -709,7 +720,8 @@ def clean_ai_text(text: str) -> str:
 
 
 async def ask_ai(user_prompt: str, max_tokens: int = 2400) -> str:
-    for model_name in (PRIMARY_MODEL, FALLBACK_MODEL):
+    models_plan = [PRIMARY_MODEL, PRIMARY_MODEL, FALLBACK_MODEL]
+    for idx, model_name in enumerate(models_plan):
         try:
             resp = await ai_client.chat.completions.create(
                 model=model_name,
@@ -724,7 +736,9 @@ async def ask_ai(user_prompt: str, max_tokens: int = 2400) -> str:
             if content.strip():
                 return clean_ai_text(content)
         except Exception as exc:
-            logger.warning(f"Ошибка модели {model_name}: {exc}")
+            logger.warning(f"Ошибка модели {model_name} (попытка {idx + 1}): {exc}")
+            if idx == 0:
+                await asyncio.sleep(1.0)
     return "Сейчас связь с потоком карт временно прервалась. Нажми кнопку ещё раз через пару секунд — твой расклад сохранён."
 
 
@@ -1769,9 +1783,6 @@ async def cb_12_period_chosen(call: CallbackQuery, state: FSMContext) -> None:
     await initiate_12_payment_or_start(call.message, call.from_user.id, mode, period_or_query, edit=True, guest_profile=guest, amount=amount)
 
 
-PENDING_QUERIES: Dict[int, Tuple[str, str, Optional[Dict[str, str]]]] = {}
-
-
 async def initiate_12_payment_or_start(
     target_msg: Message,
     user_id: int,
@@ -2032,6 +2043,23 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
         caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.",
     )
 
+@router.message()
+async def fallback_any_text(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    uid = message.from_user.id
+    user = get_user(uid)
+    if not user or not user.get("gender") or not user.get("display_name") or not user.get("zodiac"):
+        upsert_user(uid, username=message.from_user.username)
+        await message.answer(
+            "Чтобы начать работу с раскладами, сначала укажи свой пол 👇",
+            reply_markup=kb_gender(),
+        )
+        return
+    unf = get_last_unfinished_reading(uid)
+    await message.answer(
+        f"{user['display_name']}, используй кнопки меню ниже, чтобы выбрать расклад или открыть архив PDF 👇",
+        reply_markup=kb_main_menu(unf["id"] if unf else None),
+    )
 
 async def main() -> None:
     if not BOT_TOKEN:
