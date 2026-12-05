@@ -1122,8 +1122,8 @@ def generate_demo_pdf_bytes() -> bytes:
     demo_user = {"display_name": "Алина (Образец)", "zodiac": "Весы"}
     demo_reading = {
         "period_or_query": "Тактика на 1 месяц (Образец книги)",
-        "problem_house_nums": list((6, 8)),
         "spread": {
+            "problem_house_nums": list((6, 8)),
             "houses": [
                 {"house": 1, "house_meta": HOUSES_META[1], "card": {"name": "XIX Солнце", "pos_label": "прямая"}},
                 {"house": 2, "house_meta": HOUSES_META[2], "card": {"name": "Туз Пентаклей", "pos_label": "прямая"}},
