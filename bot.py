@@ -1635,6 +1635,13 @@ async def cb_open_saved_reading(call: CallbackQuery) -> None:
     if not reading or reading["user_id"] != call.from_user.id:
         await call.answer("Расклад не найден.", show_alert=True)
         return
+    if reading.get("reading_type") == "chakras":
+        from chakras import kb_chakra_final
+        await call.message.edit_text(
+            f"🧘 Чакровый аудит #{reading_id}\nФормат: {reading['period_or_query']}\nОсталось вопросов: {reading['questions_left']}",
+            reply_markup=kb_chakra_final(reading_id, reading["questions_left"]),
+        )
+        return
     if "Этап 5Б (Общая картина)" not in reading["stage_texts"]:
         await cb_12_resume(call)
         return
