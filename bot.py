@@ -2580,6 +2580,10 @@ def kb_chakra_menu(is_admin: bool, has_guest: bool = False) -> InlineKeyboardMar
     ])
 
 
+def kb_chakra_next(reading_id: int, step: str, label: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"chk_step:{reading_id}:{step}")]])
+
+
 def kb_chakra_final(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
     rows = []
     if q_left > 0:
