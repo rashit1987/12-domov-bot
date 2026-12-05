@@ -993,10 +993,30 @@ class BookPDF(FPDF):
         self.cell(0, 6, f"— {self.page_no()} —", align="C")
 
 
+ZODIAC_GLYPHS = {
+    "Овен": "♈", "Телец": "♉", "Близнецы": "♊", "Рак": "♋",
+    "Лев": "♌", "Дева": "♍", "Весы": "♎", "Скорпион": "♏",
+    "Стрелец": "♐", "Козерог": "♑", "Водолей": "♒", "Рыбы": "♓",
+}
+
+
+def draw_ornament_divider(pdf: FPDF) -> None:
+    y = pdf.get_y()
+    cx = pdf.w / 2
+    pdf.set_draw_color(210, 185, 145)
+    pdf.set_line_width(0.35)
+    pdf.line(pdf.l_margin, y, cx - 6, y)
+    pdf.line(cx + 6, y, pdf.w - pdf.r_margin, y)
+    # Маленький декоративный ромб по центру линии
+    pdf.set_fill_color(195, 160, 110)
+    pdf.polygon([(cx, y - 1.6), (cx + 2.2, y), (cx, y + 1.6), (cx - 2.2, y)], style="F")
+
+
 def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text: str) -> bytes:
     user = get_reading_subject(user, reading)
     clean_zodiac = re.sub(r"[^\w\sа-яА-ЯёЁ-]", "", user["zodiac"]).strip()
-    clean_body = re.sub(r"[^\w\s.,!?:;()«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
+    glyph = ZODIAC_GLYPHS.get(clean_zodiac, "✦")
+    clean_body = re.sub(r"[^\w\s.,!?:;()%«»—–\-\"'\nа-яА-ЯёЁ]", "", full_text)
 
     pdf = BookPDF()
     pdf.set_margins(left=22, top=20, right=22)
@@ -1008,34 +1028,53 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     pdf.add_font("CustomSans", "", font_path)
     pdf.add_font("CustomSans", "B", font_path)
 
-    # Титульная плашка с мягким тёплым фоном и рамкой
-    pdf.set_fill_color(250, 246, 240)
-    pdf.set_draw_color(195, 165, 120)
-    pdf.set_line_width(0.4)
+    # Расчёт высоты титульной рамки под любую длину текста запроса
+    query_text = f"Запрос и период: {reading['period_or_query']}"
+    pdf.set_font("CustomSans", size=9.5)
+    inner_w = pdf.epw - 14
+    approx_lines = max(1, (len(query_text) // 62) + 1)
+    box_h = 34 + (approx_lines - 1) * 5.5
+
+    # Титульная карточка с тёплым фоном, двойной рамкой и эмблемой знака зодиака
     start_y = pdf.get_y()
-    pdf.rect(pdf.l_margin, start_y, pdf.epw, 34, style="DF")
+    pdf.set_fill_color(250, 246, 240)
+    pdf.set_draw_color(195, 160, 110)
+    pdf.set_line_width(0.5)
+    pdf.rect(pdf.l_margin, start_y, pdf.epw, box_h, style="DF")
+    pdf.set_line_width(0.2)
+    pdf.rect(pdf.l_margin + 1.5, start_y + 1.5, pdf.epw - 3, box_h - 3, style="D")
 
-    pdf.set_xy(pdf.l_margin + 6, start_y + 5)
-    pdf.set_font("CustomSans", "B", size=14)
+    # Декоративный медальон со знаком зодиака сверху по центру
+    cx = pdf.w / 2
+    pdf.set_fill_color(255, 252, 247)
+    pdf.set_draw_color(195, 160, 110)
+    pdf.circle(cx, start_y + 8.5, 5.2, style="DF")
+    pdf.set_xy(cx - 5, start_y + 5.2)
+    pdf.set_font("CustomSans", size=12)
+    pdf.set_text_color(145, 95, 50)
+    pdf.cell(10, 6.5, glyph, align="C")
+
+    pdf.set_xy(pdf.l_margin + 7, start_y + 15.5)
+    pdf.set_font("CustomSans", "B", size=13)
     pdf.set_text_color(65, 45, 35)
-    pdf.cell(pdf.epw - 12, 8, "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(inner_w, 7, "ПЕРСОНАЛЬНЫЙ АСТРО-ТАРО РАЗБОР: 12 ДОМОВ", align="C", new_x="LMARGIN", new_y="NEXT")
 
-    pdf.set_x(pdf.l_margin + 6)
+    pdf.set_x(pdf.l_margin + 7)
     pdf.set_font("CustomSans", size=10)
     pdf.set_text_color(95, 75, 60)
-    pdf.cell(pdf.epw - 12, 6, f"Для кого: {user['display_name']} ({clean_zodiac})", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(inner_w, 5.5, f"Для кого: {user['display_name']} ({glyph} {clean_zodiac})", align="C", new_x="LMARGIN", new_y="NEXT")
 
-    pdf.set_x(pdf.l_margin + 6)
-    pdf.cell(pdf.epw - 12, 6, f"Запрос и период: {reading['period_or_query']}", align="C", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_y(start_y + 40)
+    pdf.set_x(pdf.l_margin + 7)
+    pdf.set_font("CustomSans", size=9.2)
+    pdf.multi_cell(inner_w, 5, query_text, align="C")
+    pdf.set_y(start_y + box_h + 7)
 
     # Блок-оглавление выпавших карт
     pdf.set_font("CustomSans", "B", size=11)
     pdf.set_text_color(65, 45, 35)
     pdf.cell(0, 7, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_draw_color(195, 165, 120)
-    pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-    pdf.ln(3)
+    draw_ornament_divider(pdf)
+    pdf.ln(4)
 
     for idx_h, h in enumerate(reading["spread"]["houses"]):
         c = h["card"]
@@ -1053,7 +1092,7 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
     pdf.ln(8)
 
-    # Основной текст книги с акцентами на заголовки домов и практические шаги
+    # Основной текст книги
     section_titles = (
         "ИТОГИ И СВОДКА ПО 5 СФЕРАМ ЖИЗНИ",
         "ОБЩАЯ КАРТИНА И НАСТРОЙ ПЕРИОДА",
@@ -1071,22 +1110,30 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
         pdf.set_x(pdf.l_margin)
         if line.startswith("ДОМ ") and ":" in line:
-            pdf.ln(4)
-            pdf.set_draw_color(215, 195, 165)
-            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-            pdf.ln(2.5)
+            pdf.ln(5)
+            draw_ornament_divider(pdf)
+            pdf.ln(3.5)
             pdf.set_font("CustomSans", "B", size=11)
             pdf.set_text_color(115, 65, 35)
-            pdf.multi_cell(pdf.epw, 6.5, line)
-            pdf.ln(1)
+            pdf.multi_cell(pdf.epw, 6.5, f"✦ {line}")
+            pdf.ln(1.5)
         elif line in section_titles or line.startswith("Вопрос "):
-            pdf.ln(5)
+            pdf.ln(6)
             pdf.set_fill_color(246, 240, 232)
             pdf.set_font("CustomSans", "B", size=11.5)
             pdf.set_text_color(75, 45, 30)
             pdf.multi_cell(pdf.epw, 7.5, f"  {line}", fill=True)
+            pdf.ln(2.5)
+        elif line.startswith("Практический шаг:"):
+            pdf.ln(2.5)
+            pdf.set_fill_color(242, 247, 243)
+            pdf.set_draw_color(165, 195, 175)
+            pdf.set_font("CustomSans", "B", size=9.8)
+            pdf.set_text_color(45, 85, 60)
+            pdf.multi_cell(pdf.epw, 6.2, f"  ➜ {line}", border="L", fill=True)
+            pdf.ln(2.5)
+        elif line.startswith("Ответ:"):
             pdf.ln(2)
-        elif line.startswith("Практический шаг:") or line.startswith("Ответ:"):
             pdf.set_font("CustomSans", "B", size=10)
             pdf.set_text_color(55, 85, 65)
             pdf.multi_cell(pdf.epw, 6, line)
@@ -1098,9 +1145,8 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
 
     # Книжный колонтитул мастерской в конце
     pdf.ln(8)
-    pdf.set_draw_color(205, 185, 155)
-    pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-    pdf.ln(3)
+    draw_ornament_divider(pdf)
+    pdf.ln(4)
     pdf.set_font("CustomSans", "B", size=9)
     pdf.set_text_color(95, 75, 60)
     pdf.set_x(pdf.l_margin)
@@ -1731,6 +1777,30 @@ async def on_pre_checkout(pre_checkout: PreCheckoutQuery) -> None:
     await pre_checkout.answer(ok=True)
 
 
+NOTIFY_ENABLED = True
+NOTIFY_RECIPIENTS = [610828745, 1273001338]
+
+
+@router.message(F.text == "/notify")
+async def cmd_toggle_notify(message: Message) -> None:
+    global NOTIFY_ENABLED
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    NOTIFY_ENABLED = not NOTIFY_ENABLED
+    status = "включены 🔔" if NOTIFY_ENABLED else "выключены 🔕"
+    await message.answer(f"Уведомления об оплатах в «12 Домах» {status}.")
+
+
+@router.message(F.text == "/stats")
+async def cmd_stats(message: Message) -> None:
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    with db_connect() as conn:
+        users_cnt = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        readings_cnt = conn.execute("SELECT COUNT(*) FROM readings").fetchone()[0]
+    await message.answer(f"📊 Статистика «12 Домов»:\nПользователей в базе: {users_cnt}\nВсего создано раскладов: {readings_cnt}")
+
+
 @router.message(F.successful_payment)
 async def on_successful_payment(message: Message) -> None:
     uid = message.from_user.id
@@ -1743,8 +1813,21 @@ async def on_successful_payment(message: Message) -> None:
         except ValueError:
             pass
     mode, pq, guest_profile = order_data or ("period", "Ближайшие 3 месяца", None)
+    if NOTIFY_ENABLED:
+        uname = f"@{message.from_user.username}" if message.from_user.username else str(uid)
+        note_text = (
+            f"💰 Оплата в «12 Домах»: {message.successful_payment.total_amount} ⭐\n"
+            f"Клиент: {uname} (ID: {uid})\n"
+            f"Запрос: {pq}"
+        )
+        for admin_id in NOTIFY_RECIPIENTS:
+            try:
+                await message.bot.send_message(admin_id, note_text)
+            except Exception:
+                pass
     wait_msg = await message.answer("✅ Оплата принята! Тасую колоду и собираю Первый этап (Дома 1–3)...")
     await start_12_reading_execution(wait_msg, uid, mode, pq, guest_profile=guest_profile)
+
 
 
 def format_stage1_header(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
