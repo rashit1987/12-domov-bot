@@ -1710,14 +1710,20 @@ async def cb_12_resume(call: CallbackQuery) -> None:
     if reading.get("reading_type") == "chakras":
         stages = reading["stage_texts"]
         if "Этап 1 (Нижний контур 1–3)" not in stages:
-            n_step, lbl = "s1", "➡️ Открыть Нижний контур (чакры 1–3)"
+            kb = kb_chakra_next(reading_id, "s1", "➡️ Открыть Нижний контур (чакры 1–3)")
         elif "Этап 2 (Верхний контур 4–7)" not in stages:
-            n_step, lbl = "s2", "➡️ Открыть Верхний контур (чакры 4–7)"
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="➡️ Открыть Верхний контур (чакры 4–7)", callback_data=f"chk_step:{reading_id}:s2")],
+                [InlineKeyboardButton(text="📄 Перечитать Нижний контур (чакры 1–3)", callback_data=f"chk_view:{reading_id}:c1")],
+            ])
         else:
-            n_step, lbl = "s3", "✨ Открыть Финал: Узлы, практики и мини-сказку"
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✨ Открыть Финал: Узлы, практики и мини-сказку", callback_data=f"chk_step:{reading_id}:s3")],
+                [InlineKeyboardButton(text="📖 Перечитать готовые этапы (1–2)", callback_data=f"chk_toc:{reading_id}")],
+            ])
         await call.message.edit_text(
-            f"Возвращаемся к твоему Чакровому аудиту («{reading['period_or_query']}»). Нажми ниже, чтобы продолжить:",
-            reply_markup=kb_chakra_next(reading_id, n_step, lbl),
+            f"Возвращаемся к твоему Чакровому аудиту («{reading['period_or_query']}»). Выбери действие:",
+            reply_markup=kb,
         )
         return
     stages = reading["stage_texts"]
@@ -2732,8 +2738,13 @@ async def cb_chakra_view_stage(call: CallbackQuery) -> None:
         "c2": "Этап 2 (Верхний контур 4–7)",
         "c3": "Этап 3 (Финал и сказка)",
     }
-    text = (reading.get("stage_texts") or {}).get(cmap.get(code, ""), "Блок не найден.")
-    back_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📖 Вернуться к оглавлению", callback_data=f"chk_toc:{reading_id}")]])
+    stages = reading.get("stage_texts") or {}
+    text = stages.get(cmap.get(code, ""), "Блок не найден.")
+    rows = []
+    if "Этап 3 (Финал и сказка)" not in stages:
+        rows.append([InlineKeyboardButton(text="▶️ Продолжить расклад", callback_data=f"h12_resume:{reading_id}")])
+    rows.append([InlineKeyboardButton(text="📖 Вернуться к оглавлению", callback_data=f"chk_toc:{reading_id}")])
+    back_kb = InlineKeyboardMarkup(inline_keyboard=rows)
     await send_or_edit_long(call.message, text, reply_markup=back_kb)
 
 
