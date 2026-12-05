@@ -6,10 +6,10 @@ import random
 import re
 import sqlite3
 import zlib
-from fpdf import FPDF
-from urllib.parse import quote
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
+
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.filters import CommandStart
@@ -25,9 +25,8 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from fpdf import FPDF
 from openai import AsyncOpenAI
-
-
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 API_KEY = (
     os.getenv("VSEGPT_API_KEY")
@@ -35,7 +34,8 @@ API_KEY = (
     or os.getenv("API_KEY")
     or ""
 ).strip()
-BASE_URL = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru").strip()
+_raw_base = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru").strip()
+BASE_URL = "https://vsegpt.ru" if _raw_base in ("", "https://vsegpt.ru", "https://vsegpt.ru") else _raw_base
 DATA_DIR = os.getenv("DATA_DIR", ".").strip() or "."
 os.makedirs(DATA_DIR, exist_ok=True)
 PRIMARY_MODEL = "google/gemini-3-flash-pre"
@@ -59,8 +59,6 @@ SELF_BOT_URL = "https://" + "t." + "me/tarot12domov_bot"
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("flagship_tarot")
 ai_client = AsyncOpenAI(api_key=API_KEY, base_url=BASE_URL)
-
-
 MAJOR_ARCANA = [
     {"id": 0, "num": 0, "name": "0 Шут", "suit": "Старший Аркан", "element": "Воздух", "astro": "Уран (внезапность, обнуление, свобода, скачок в неизвестность)"},
     {"id": 1, "num": 1, "name": "I Маг", "suit": "Старший Аркан", "element": "Воздух", "astro": "Меркурий (воля, слова, переговоры, мастерство реализации идеи)"},
@@ -136,7 +134,6 @@ HEAVY_MINOR_ALWAYS = {
     "5 Пентаклей", "5 Кубков", "10 Жезлов",
 }
 HEAVY_MINOR_REV_ONLY = {"7 Кубков"}
-
 HOUSES_META = {
     1: {
         "name": "1 дом — Личность, тело и проявленность",
@@ -192,6 +189,8 @@ HOUSES_META = {
             "3-й этаж: самоорганизация, умение наводить порядок в хаосе и распределять силы без перегруза."
         ),
     },
+}
+HOUSES_META.update({
     7: {
         "name": "7 дом — Партнёрство, близкие союзы и люди напротив",
         "element": "Воздух", "cross": "Кардинальный", "hemi_v": "Над горизонтом", "hemi_h": "Запад (Другие и мир)",
@@ -246,16 +245,13 @@ HOUSES_META = {
             "3-й этаж: груз прошлого, незавершённые истории, глубинные подсознательные установки и внутренняя перезагрузка перед новым циклом."
         ),
     },
-}
-
+})
 
 ZODIAC_SIGNS = [
     ("♈ Овен", "Огонь"), ("♉ Телец", "Земля"), ("♊ Близнецы", "Воздух"), ("♋ Рак", "Вода"),
     ("♌ Лев", "Огонь"), ("♍ Дева", "Земля"), ("♎ Весы", "Воздух"), ("♏ Скорпион", "Вода"),
     ("♐ Стрелец", "Огонь"), ("♑ Козерог", "Земля"), ("♒ Водолей", "Воздух"), ("♓ Рыбы", "Вода"),
 ]
-
-
 def build_full_deck() -> List[Dict[str, Any]]:
     deck: List[Dict[str, Any]] = []
     for m in MAJOR_ARCANA:
@@ -365,8 +361,6 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
         problem_houses = sorted(real_heavy, key=lambda x: x["house"])
     else:
         problem_houses = sorted(sorted_by_tension[:1], key=lambda x: x["house"])
-
-
     extra_idx = 12
     for ph in problem_houses:
         for role in ("Причина затыка", "Мягкий выход"):
@@ -508,8 +502,6 @@ def init_db() -> None:
             )
             """
         )
-
-
 def get_user(user_id: int) -> Optional[Dict[str, Any]]:
     with db_connect() as conn:
         row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
@@ -579,6 +571,7 @@ def create_reading(
         )
         return int(cur.lastrowid)
 
+
 def get_reading_subject(user: Dict[str, Any], reading: Dict[str, Any]) -> Dict[str, Any]:
     if reading.get("target_name") and reading.get("target_zodiac"):
         return {
@@ -588,7 +581,6 @@ def get_reading_subject(user: Dict[str, Any], reading: Dict[str, Any]) -> Dict[s
             "zodiac_element": reading.get("target_element") or "",
         }
     return user
-
 def get_reading(reading_id: int) -> Optional[Dict[str, Any]]:
     with db_connect() as conn:
         row = conn.execute("SELECT * FROM readings WHERE id = ?", (reading_id,)).fetchone()
@@ -604,7 +596,7 @@ def get_reading(reading_id: int) -> Optional[Dict[str, Any]]:
 def get_last_unfinished_reading(user_id: int) -> Optional[Dict[str, Any]]:
     with db_connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM readings WHERE user_id = ? ORDER BY id DESC LIMIT 5",
+            "SELECT * FROM readings WHERE user_id = ? AND reading_type = '12houses' ORDER BY id DESC LIMIT 5",
             (user_id,),
         ).fetchall()
         for row in rows:
@@ -616,12 +608,13 @@ def get_last_unfinished_reading(user_id: int) -> Optional[Dict[str, Any]]:
                 data["qa"] = json.loads(data["qa_json"])
                 return data
     return None
-    
+
+
 def create_pending_order(
     user_id: int,
     mode: str,
     period_or_query: str,
-    guest_profile: Optional[Dict[str, str]] = None,
+    guest_profile: Optional[Dict[str, Any]] = None,
 ) -> int:
     now = datetime.utcnow().isoformat()
     with db_connect() as conn:
@@ -632,7 +625,7 @@ def create_pending_order(
         return int(cur.lastrowid)
 
 
-def pop_pending_order(order_id: int) -> Optional[Tuple[str, str, Optional[Dict[str, str]]]]:
+def pop_pending_order(order_id: int) -> Optional[Tuple[str, str, Optional[Dict[str, Any]]]]:
     with db_connect() as conn:
         row = conn.execute("SELECT * FROM pending_orders WHERE id = ?", (order_id,)).fetchone()
         if not row:
@@ -645,14 +638,17 @@ def pop_pending_order(order_id: int) -> Optional[Tuple[str, str, Optional[Dict[s
 def get_user_readings(user_id: int, limit: int = 7) -> List[Dict[str, Any]]:
     with db_connect() as conn:
         rows = conn.execute(
-            "SELECT id, mode, period_or_query, target_name, stage_texts_json, created_at FROM readings WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+            "SELECT id, reading_type, mode, period_or_query, target_name, stage_texts_json, created_at FROM readings WHERE user_id = ? ORDER BY id DESC LIMIT ?",
             (user_id, limit),
         ).fetchall()
         res: List[Dict[str, Any]] = []
         for r in rows:
             item = dict(r)
             stages = json.loads(item["stage_texts_json"])
-            item["is_done"] = "Этап 5Б (Общая картина)" in stages
+            if item.get("reading_type") == "chakras":
+                item["is_done"] = "Этап 3 (Финал и сказка)" in stages
+            else:
+                item["is_done"] = "Этап 5Б (Общая картина)" in stages
             res.append(item)
         return res
 
@@ -713,8 +709,6 @@ SYSTEM_PERSONA = """
 - НИКАКИХ НАЗВАНИЙ ПЛАНЕТ, ЗНАКОВ ЗОДИАКА И АСТРО-ЖАРГОНА (запрещены слова «полусферы», «кресты», «тригоны», «оппозиции»).
 - БЕРЕЖНЫЙ ПОДХОД К СЕМЬЕ И ОТНОШЕНИЯМ: запрещено подталкивать к разрыву или грубости; никаких «порч, сглазов, проклятий» и медицинских диагнозов.
 """
-
-
 def clean_ai_text(text: str) -> str:
     text = text.replace("**", "").replace("###", "").replace("##", "").replace("#", "")
     text = re.sub(r"\n{3,}", "\n\n", text)
@@ -789,7 +783,6 @@ def format_period_with_dates(period_label: str) -> str:
         return period_label
     end_dt = datetime.fromtimestamp(now.timestamp() + days * 86400)
     return f"{period_label} ({now.strftime('%d.%m.%Y')} — {end_dt.strftime('%d.%m.%Y')})"
-
 def get_mode_instruction(mode: str, period_or_query: str) -> str:
     today_str = datetime.now().strftime("%d.%m.%Y")
     base_core = (
@@ -877,8 +870,6 @@ def build_houses_stage_prompt(
 (Если в данных дома указано «Зона особого внимания», добавь отдельной строкой: Зона особого внимания — вскроем доп. картами в финале. Если указано «Обычный дом» — эту строку НЕ пиши!)
 Практический шаг: 1–2 конкретных, посильных действия в реальной жизни (что сделать руками, кому написать/позвонить, о чём договориться или что поменять), которые сдвинут ситуацию к цели.
 """
-
-
 def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     user = get_reading_subject(user, reading)
     spread = reading["spread"]
@@ -927,7 +918,6 @@ def build_stage_5a_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
         "В 2 коротких абзацах — какие конкретные ловушки обойти (по реальным напряжённым домам) и на какие сильные карты/сферы делать ставку.\n\n"
         f"ГЛАВНЫЙ УРОК ПЕРИОДА (КВИНТЭССЕНЦИЯ) — {quint['name']}\n"
         "3–4 вдохновляющих, точных предложения о главном векторе всего расклада."
-
     )
 
 
@@ -955,7 +945,6 @@ def build_stage_5b_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
         "2) КАК СФЕРЫ ВЛИЯЮТ ДРУГ НА ДРУГА: какие области жизни на этом отрезке времени тянут и подпитывают друг друга (и кто из людей в раскладе играет ключевую роль — сам клиент или люди рядом).\n"
         "3) В ЧЬИХ РУКАХ РУЛЬ: на чём держать главный фокус в работе над собой — на внутренней тишине и пересборке или на проявлении своих навыков в мир, и как через личные бережные шаги прийти к результату."
     )
-    
 def build_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str) -> str:
     user = get_reading_subject(user, reading)
     spread = reading["spread"]
@@ -1019,8 +1008,6 @@ def build_free_pdf_text(reading: Dict[str, Any]) -> str:
         blocks.append("\n".join(qa_lines))
 
     return "\n\n".join(blocks)
-
-
 class BookPDF(FPDF):
     def header(self) -> None:
         if self.page_no() == 1:
@@ -1053,7 +1040,6 @@ def draw_ornament_divider(pdf: FPDF) -> None:
     pdf.set_line_width(0.35)
     pdf.line(pdf.l_margin, y, cx - 6, y)
     pdf.line(cx + 6, y, pdf.w - pdf.r_margin, y)
-    # Маленький декоративный ромб по центру линии
     pdf.set_fill_color(195, 160, 110)
     pdf.polygon([(cx, y - 1.6), (cx + 2.2, y), (cx, y + 1.6), (cx - 2.2, y)], style="F")
 
@@ -1074,7 +1060,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     pdf.add_font("CustomSans", "", font_path)
     pdf.add_font("CustomSans", "B", font_path)
 
-    # Расчёт высоты титульной рамки под любую длину текста запроса
     raw_query = str(reading.get("period_or_query", ""))
     query_display = raw_query[:145].rstrip() + "..." if len(raw_query) > 145 else raw_query
     query_text = f"Запрос и период: {query_display}"
@@ -1083,7 +1068,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     approx_lines = max(1, (len(query_text) // 62) + 1)
     box_h = 34 + (approx_lines - 1) * 5.5
 
-    # Титульная карточка с тёплым фоном, двойной рамкой и эмблемой знака зодиака
     start_y = pdf.get_y()
     pdf.set_fill_color(250, 246, 240)
     pdf.set_draw_color(195, 160, 110)
@@ -1092,7 +1076,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     pdf.set_line_width(0.2)
     pdf.rect(pdf.l_margin + 1.5, start_y + 1.5, pdf.epw - 3, box_h - 3, style="D")
 
-    # Декоративный медальон со знаком зодиака сверху по центру
     cx = pdf.w / 2
     pdf.set_fill_color(255, 252, 247)
     pdf.set_draw_color(195, 160, 110)
@@ -1117,7 +1100,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
     pdf.multi_cell(inner_w, 5, query_text, align="C")
     pdf.set_y(start_y + box_h + 7)
 
-    # Блок-оглавление выпавших карт
     pdf.set_font("CustomSans", "B", size=11)
     pdf.set_text_color(65, 45, 35)
     pdf.cell(0, 7, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ДОМАМ", new_x="LMARGIN", new_y="NEXT")
@@ -1139,8 +1121,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         pdf.cell(pdf.epw, 6.2, f"  Дом {h['house']} ({sphere}): {c['name']} ({c['pos_label']}){mark}", fill=True, new_x="LMARGIN", new_y="NEXT")
 
     pdf.ln(8)
-
-    # Основной текст книги
     section_titles = (
         "ИТОГИ И СВОДКА ПО 5 СФЕРАМ ЖИЗНИ",
         "ОБЩАЯ КАРТИНА И НАСТРОЙ ПЕРИОДА",
@@ -1197,7 +1177,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
             pdf.set_text_color(38, 38, 42)
             pdf.multi_cell(pdf.epw, 6.2, line)
 
-    # Книжный колонтитул мастерской в конце
     pdf.ln(8)
     draw_ornament_divider(pdf)
     pdf.ln(4)
@@ -1216,8 +1195,6 @@ def generate_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any], full_text:
         align="C",
     )
     return bytes(pdf.output())
-
-
 def generate_demo_pdf_bytes() -> bytes:
     demo_user = {"display_name": "Алина", "zodiac": "Весы"}
     demo_period = format_period_with_dates("Ближайшие 3 месяца")
@@ -1245,81 +1222,55 @@ def generate_demo_pdf_bytes() -> bytes:
         "ДОМ 1: ЛИЧНОСТЬ, ТЕЛО И ПРОЯВЛЕННОСТЬ — XIX СОЛНЦЕ (прямая)\n"
         "В ближайшие три месяца для тебя открывается ясная, тёплая полоса, когда уходит внутренняя скованность и появляется желание заявить о себе. "
         "В теле прибавляется живой энергии, а окружающие считывают твою открытость и искренность с первых минут общения.\n"
-        "На уровне личной опоры это время выхода из тени: ты перестаёшь ждать одобрения со стороны и начинаешь уверенно опираться на собственный вкус и характер.\n"
         "Практический шаг: выпиши три главные личные цели на ближайший квартал и сделай первый видимый шаг по каждой уже на этой неделе.\n\n"
         "ДОМ 2: ДЕНЬГИ, НАВЫКИ И ЛИЧНЫЙ РЕСУРС — ТУЗ ПЕНТАКЛЕЙ (прямая)\n"
-        "В сфере финансов и твёрдых навыков закладывается крепкое зерно нового дохода или выгодного предложения. "
-        "Если ты начинаешь с нуля или перестраиваешь свой заработок, именно сейчас твоё ремесло и внимательность к деталям начинают приносить ощутимую отдачу.\n"
-        "Главное — не обесценивать свой труд из скромности: твоя работа стоит ровно столько, сколько сил и души ты в неё вкладываешь.\n"
+        "В сфере финансов и твёрдых навыков закладывается крепкое зерно нового дохода или выгодного предложения.\n"
         "Практический шаг: пересмотри свои расценки или список услуг и отложи 10 процентов с ближайшего поступления в личный резерв.\n\n"
         "ДОМ 3: ОКРУЖЕНИЕ, ПЕРЕГОВОРЫ И ДВИЖЕНИЕ — ПАЖ МЕЧЕЙ (прямая)\n"
-        "Период приносит свежий информационный ветер, новые знакомства и быстрые переговоры. "
-        "Паж Мечей включает живой исследовательский интерес: тебе захочется разобраться в новых инструментах, освоить полезный навык и смело рассказать о себе миру.\n"
-        "В общении с ближним кругом важно сохранять лёгкость и проверять факты на практике, не накручивая себя по мелочам.\n"
+        "Период приносит свежий информационный ветер, новые знакомства и быстрые переговоры.\n"
         "Практический шаг: запиши свои ключевые идеи и предложения на бумаге, чтобы доносить их людям чётко, спокойно и без суеты.\n\n"
         "ДОМ 4: ДОМ, СЕМЬЯ И ВНУТРЕННИЙ ТЫЛ — IV ИМПЕРАТОР (перевёрнутая)\n"
-        "Домашняя атмосфера в эти три месяца попросит от тебя больше мягкости и гибкости вместо жёсткого контроля. "
-        "Привычка держать всё на своих плечах и следить за каждым бытовым процессом может вызывать внутреннюю усталость. (Зона особого внимания — вскроем доп. картами в финале).\n"
+        "Домашняя атмосфера в эти три месяца попросит от тебя больше мягкости и гибкости вместо жёсткого контроля. (Зона особого внимания — вскроем доп. картами в финале).\n"
         "Практический шаг: передай часть бытовых забот близким без контроля результата и создай дома тихий уголок только для своего отдыха.\n\n"
         "ДОМ 5: ЛЮБОВЬ, ТВОРЧЕСТВО И ВКУС К ЖИЗНИ — 0 ШУТ (прямая)\n"
-        "Открывается лёгкое, вдохновляющее окно обновления, когда можно позволить себе пробовать новое без страха ошибиться. "
-        "В личной жизни появляется больше спонтанности, тёплого флирта и живого интереса, а в творчестве — смелые свежие идеи.\n"
+        "Открывается лёгкое, вдохновляющее окно обновления, когда можно позволить себе пробовать новое без страха ошибиться.\n"
         "Практический шаг: выдели время на занятие, которое приносит искреннюю радость без привязки к пользе и деньгам.\n\n"
         "ДОМ 6: ПОВСЕДНЕВНЫЕ ДЕЛА, РЕЖИМ И САМОЧУВСТВИЕ — 10 ЖЕЗЛОВ (перевёрнутая)\n"
-        "Карта бережно предупреждает о риске перегрузить себя чужими просьбами и мелкой рутиной, от которой к вечеру садится батарейка. "
-        "В ежедневном графике сейчас важно вовремя сбрасывать лишний балласт и беречь спину и сон. (Зона особого внимания — вскроем доп. картами в финале).\n"
+        "Карта бережно предупреждает о риске перегрузить себя чужими просьбами и мелкой рутиной. (Зона особого внимания — вскроем доп. картами в финале).\n"
         "Практический шаг: вычеркни из списка дел на эту неделю два необязательных пункта и ложись спать на полчаса раньше.\n\n"
         "ДОМ 7: ПАРТНЁРСТВО, БЛИЗКИЕ СОЮЗЫ И ЛЮДИ НАПРОТИВ — VI ВЛЮБЛЁННЫЕ (прямая)\n"
-        "В отношениях наступает время тёплой ясности и выбора сердцем: уходит недосказанность, а рядом оказываются люди, с которыми совпадают ценности. "
-        "В работе с заказчиками или коллегами успех приносят честные договорённости, заключённые на равных.\n"
+        "В отношениях наступает время тёплой ясности и выбора сердцем.\n"
         "Практический шаг: проговори с близким человеком или партнёром свои ожидания открыто и спокойно, без намёков.\n\n"
         "ДОМ 8: ПЕРЕМЕНЫ, ГЛУБИНА И ОБЩИЕ РЕСУРСЫ — XVIII ЛУНА (перевёрнутая)\n"
-        "Начинает рассеиваться давний туман в вопросах общих финансов, крупных трат и внутренних страхов перед переменами. "
-        "То, что раньше пугало неизвестностью, постепенно обретает понятные очертания. (Зона особого внимания — вскроем доп. картами в финале).\n"
+        "Начинает рассеиваться давний туман в вопросах общих финансов и внутренних страхов. (Зона особого внимания — вскроем доп. картами в финале).\n"
         "Практический шаг: наведи порядок в счетах и не принимай финансовых решений на тревоге — дай себе сутки на спокойный расчёт.\n\n"
         "ДОМ 9: МАСШТАБ, СМЫСЛЫ И ДАЛЬНИЕ ГОРИЗОНТЫ — XVII ЗВЕЗДА (прямая)\n"
-        "Перед тобой открывается вдохновляющий горизонт обучения, новых поездок и расширения кругозора. "
-        "Ты начинаешь видеть свой путь на год вперёд ясно и спокойно, без суеты и сомнений в собственных силах.\n"
+        "Перед тобой открывается вдохновляющий горизонт обучения, новых поездок и расширения кругозора.\n"
         "Практический шаг: выбери одно обучение или направление роста, которое давно откладывала, и сделай первый шаг к нему.\n\n"
         "ДОМ 10: ГЛАВНАЯ ЦЕЛЬ, РЕЗУЛЬТАТ И ПРИЗНАНИЕ — КОРОЛЬ ПЕНТАКЛЕЙ (прямая)\n"
-        "К концу квартала твои последовательные действия складываются в твёрдый, осязаемый результат и рост уважения к твоему труду. "
-        "Будь то укрепление позиций в найме или развитие своего дела с нуля — ты чувствуешь устойчивую почву под ногами.\n"
+        "К концу квартала твои последовательные действия складываются в твёрдый, осязаемый результат.\n"
         "Практический шаг: зафиксируй свои главные достижения за месяц и смело показывай результаты своей работы людям.\n\n"
         "ДОМ 11: ЕДИНОМЫШЛЕННИКИ, ОКРУЖЕНИЕ И ПЛАНЫ НА БУДУЩЕЕ — 3 КУБКОВ (прямая)\n"
-        "В кругу общения прибавляется тепла, поддержки и людей, с которыми ты на одной волне. "
-        "Сарафанное радио, соцсети и дружеские рекомендации начинают работать на тебя легко и естественно.\n"
+        "В кругу общения прибавляется тепла, поддержки и людей, с которыми ты на одной волне.\n"
         "Практический шаг: чаще делись своими идеями и успехами с теми, кто искренне рад за тебя.\n\n"
         "ДОМ 12: ПОДСОЗНАНИЕ, ИНТУИЦИЯ И СКРЫТЫЕ ТЕЧЕНИЯ — IX ОТШЕЛЬНИК (прямая)\n"
-        "Внутренний мир просит периодической тишины, чтобы переваривать впечатления и слышать голос собственной интуиции. "
-        "Именно в спокойные вечера без информационного шума к тебе будут приходить самые точные решения.\n"
+        "Внутренний мир просит периодической тишины, чтобы переваривать впечатления и слышать голос собственной интуиции.\n"
         "Практический шаг: устраивай себе один день в неделю без лишних новостей и соцсетей для глубокой перезагрузки.\n\n"
         "ИТОГИ И СВОДКА ПО 5 СФЕРАМ ЖИЗНИ\n\n"
         "1) ГДЕ ТОНКО И КАК РАЗРУЛИТЬ:\n"
-        "В Доме 4 (Император перевёрнутый) причина напряжения — привычка контролировать быт в одиночку; мягкий выход — отпустить перфекционизм и довериться близким.\n"
-        "В Доме 6 (10 Жезлов перевёрнутая) причина усталости — лишние чужие задачи; мягкий выход — вовремя говорить «нет» и беречь режим сна.\n"
-        "В Доме 8 (Луна перевёрнутая) причина тревоги — старые страхи вокруг денег; мягкий выход — опираться на факты и трезвый расчёт.\n\n"
+        "В Доме 4 причина напряжения — привычка контролировать быт в одиночку; мягкий выход — довериться близким.\n"
+        "В Доме 6 причина усталости — лишние чужие задачи; мягкий выход — вовремя говорить «нет».\n"
+        "В Доме 8 причина тревоги — старые страхи вокруг денег; мягкий выход — опираться на трезвый расчёт.\n\n"
         "2) КОРОТКО ПО 5 СФЕРАМ ЖИЗНИ:\n"
-        "- Деньги и база: закладывается крепкий фундамент нового дохода через твёрдые навыки и уважение к цене своего труда.\n"
-        "- Работа и предназначение: время смело проявляться с нуля и доводить начатое до твёрдого результата.\n"
-        "- Любовь и близкие: тёплый период открытости и взаимности, если не уносить рабочую усталость в дом.\n"
-        "- Тело и энергия: высокий жизненный тонус при условии бережного режима отдыха и разгрузки спины.\n"
-        "- Окружение и спокойствие: рядом формируется дружелюбный круг единомышленников, где тебя ценят без маски.\n\n"
+        "- Деньги и база: закладывается крепкий фундамент нового дохода.\n"
+        "- Работа и предназначение: время смело проявляться с нуля.\n"
+        "- Любовь и близкие: тёплый период открытости и взаимности.\n"
+        "- Тело и энергия: высокий жизненный тонус при бережном режиме отдыха.\n"
+        "- Окружение и спокойствие: рядом формируется дружелюбный круг единомышленников.\n\n"
         "3) ГЛАВНЫЙ УРОК ПЕРИОДА — XXI МИР:\n"
-        "Этот квартал учит собирать все сферы жизни в единую гармоничную систему без надрыва: когда ты опираешься на себя и действуешь в своём ритме, нужные люди и возможности приходят сами.\n\n"
-        "ОБЩАЯ КАРТИНА И НАСТРОЙ ПЕРИОДА\n\n"
-        "Период сочетает лёгкость старта и твёрдую практичность: в делах ты двигаешься уверенно и последовательно, а внутри сохраняешь живой интерес и открытость. "
-        "Руль полностью в твоих руках — главный рычаг перемен лежит в умении бережно распределять силы и не бояться заявлять о своих талантах.\n\n"
-        "ОТВЕТЫ НА ТВОИ ЛИЧНЫЕ ВОПРОСЫ\n\n"
-        "Вопрос 1: На чём мне сейчас лучше всего сфокусироваться, чтобы вырасти в доходе без выгорания?\n"
-        "Ответ: Связка 1-го, 2-го и 10-го домов (Солнце, Туз Пентаклей и Король Пентаклей) показывает, что главный рычаг сейчас — в твоей личной проявленности и одном конкретном навыке, который приносит понятный результат. "
-        "Не распыляйся на пять направлений сразу: выбери одно дело по душе, спокойно покажи примеры своей работы людям и береги вечерний отдых по 6-му дому.\n\n"
-        "Вопрос 2: Как сохранить теплоту и лёгкость в отношениях на фоне рабочих задач?\n"
-        "Ответ: По 4-му и 7-му домам ключ в том, чтобы оставлять режим контроля за порогом дома. "
-        "Вместо попыток всё организовать идеально просто проведи тихий вечер вдвоём без телефонов и поделись тем, что тебя радует и вдохновляет."
+        "Этот квартал учит собирать все сферы жизни в единую гармоничную систему без надрыва."
     )
     return generate_pdf_bytes(demo_user, demo_reading, demo_body)
-
-
 def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
     rows = []
     if unfinished_id:
@@ -1423,8 +1374,15 @@ async def send_or_edit_long(target_msg: Message, text: str, reply_markup: Option
     await target_msg.edit_text(chunks[0], reply_markup=reply_markup if len(chunks) == 1 else None)
     for idx in range(1, len(chunks)):
         await target_msg.answer(chunks[idx], reply_markup=reply_markup if idx == len(chunks) - 1 else None)
-
 router = Router()
+
+
+class BotStates(StatesGroup):
+    waiting_name = State()
+    waiting_guest_name = State()
+    waiting_situation = State()
+    waiting_question = State()
+
 
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
@@ -1453,6 +1411,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         reply_markup=kb_main_menu(unf["id"] if unf else None),
     )
 
+
 @router.callback_query(F.data.startswith("onb_gender:"))
 async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
     gender = call.data.split(":", 1)[1]
@@ -1463,12 +1422,6 @@ async def cb_onb_gender(call: CallbackQuery, state: FSMContext) -> None:
         f"Записал. Как мне лучше к тебе обращаться?\n\nНапиши имя сообщением или нажми кнопку ниже, чтобы оставить «{tg_name}»:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"Оставить «{tg_name}»", callback_data=f"onb_name:{tg_name}")]]),
     )
-
-class BotStates(StatesGroup):
-    waiting_name = State()
-    waiting_guest_name = State()
-    waiting_situation = State()
-    waiting_question = State()
 
 
 @router.callback_query(F.data.startswith("onb_name:"))
@@ -1527,12 +1480,6 @@ async def cb_menu_profile(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "profile:reset")
 async def cb_profile_reset(call: CallbackQuery) -> None:
     await call.message.edit_text("Выбери пол гадающего:", reply_markup=kb_gender())
-
-
-@router.callback_query(F.data == "menu:chakras_soon")
-async def cb_chakras_soon(call: CallbackQuery) -> None:
-    await call.answer("Чакровый аудит сейчас в финальной сборке — скоро откроем доступ!", show_alert=True)
-
 @router.callback_query(F.data == "menu:ecosystem")
 async def cb_menu_ecosystem(call: CallbackQuery) -> None:
     share_txt = quote("🌌 Попробуй Большой расклад: 12 домов Таро — глубокий разбор всех сфер жизни с именной PDF-книгой!")
@@ -1547,12 +1494,13 @@ async def cb_menu_ecosystem(call: CallbackQuery) -> None:
     await call.message.edit_text(
         "🌌 ЕДИНАЯ ЭКОСИСТЕМА РАЗБОРОВ И МАСТЕРСКАЯ\n\n"
         "Мы создали пространство, где каждая задача закрывается своим точным инструментом:\n\n"
-        "• 🌌 Большой расклад: 12 домов (ты сейчас здесь) — глубокий астро-таро срез на период, любовь, деньги или сложную ситуацию с доп. картами, 2 личными вопросами и PDF-книгой;\n"
+        "• 🌌 Большой расклад: 12 домов и Чакровый аудит (ты сейчас здесь) — глубокий астро-таро срез на период, любовь, деньги, 7 чакр или сложную ситуацию с доп. картами, 2 личными вопросами и PDF-книгой;\n"
         "• 🔢 ИИ-Нумеролог (@matrix_kod_ai_bot) — глубокая карта личности по дате рождения (1-й портрет + Квадрат Пифагора бесплатно), совместимость пары, дети и бизнес;\n"
         "• 🔮 Таро и Сны с ИИ (@taro_snov_bot) — быстрые расклады на ситуации и двухшаговое толкование снов (1-й сон бесплатно);\n"
         "• 🕸 Авторские ловцы снов (vetkasnov.ru) — ручная работа на лесных ветках с камнями и перьями для спокойного сна 👇",
         reply_markup=kb,
     )
+
 
 @router.callback_query(F.data == "menu:demo_pdf")
 async def cb_demo_pdf(call: CallbackQuery) -> None:
@@ -1609,21 +1557,23 @@ async def cb_12_view_saved_stage(call: CallbackQuery) -> None:
     back_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📖 Вернуться к оглавлению", callback_data=f"h12_toc:{reading_id}")]])
     await send_or_edit_long(call.message, text, reply_markup=back_kb)
 
+
 @router.callback_query(F.data == "menu:my_readings")
 async def cb_my_readings(call: CallbackQuery) -> None:
     items = get_user_readings(call.from_user.id, limit=7)
     if not items:
         await call.message.edit_text(
-            "У тебя пока нет сохранённых раскладов. Нажми «12 домов Таро», чтобы сделать первый разбор.",
+            "У тебя пока нет сохранённых раскладов. Нажми «12 домов Таро» или «Чакровый аудит», чтобы сделать первый разбор.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")]]),
         )
         return
     buttons = []
     for it in items:
         who = f" ({it['target_name']})" if it.get("target_name") else ""
+        icon = "🧘" if it.get("reading_type") == "chakras" else "🌌"
         status = "✅" if it["is_done"] else "⏳"
-        short_q = it["period_or_query"][:28]
-        buttons.append([InlineKeyboardButton(text=f"{status} #{it['id']}{who}: {short_q}", callback_data=f"h12_open:{it['id']}")])
+        short_q = it["period_or_query"][:25]
+        buttons.append([InlineKeyboardButton(text=f"{status}{icon} #{it['id']}{who}: {short_q}", callback_data=f"h12_open:{it['id']}")])
     buttons.append([InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")])
     await call.message.edit_text("📂 Твои последние расклады (нажми, чтобы открыть или скачать PDF):", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
 
@@ -1636,7 +1586,6 @@ async def cb_open_saved_reading(call: CallbackQuery) -> None:
         await call.answer("Расклад не найден.", show_alert=True)
         return
     if reading.get("reading_type") == "chakras":
-        from chakras import kb_chakra_final
         await call.message.edit_text(
             f"🧘 Чакровый аудит #{reading_id}\nФормат: {reading['period_or_query']}\nОсталось вопросов: {reading['questions_left']}",
             reply_markup=kb_chakra_final(reading_id, reading["questions_left"]),
@@ -1652,8 +1601,6 @@ async def cb_open_saved_reading(call: CallbackQuery) -> None:
         f"Осталось уточняющих вопросов: {reading['questions_left']}",
         reply_markup=kb_final_actions(reading_id, reading["questions_left"]),
     )
-
-
 async def render_12houses_menu(target_msg: Message, user_id: int, state: FSMContext, edit: bool = True) -> None:
     is_admin = user_id in ADMIN_IDS
     user = get_user(user_id)
@@ -1675,7 +1622,6 @@ async def render_12houses_menu(target_msg: Message, user_id: int, state: FSMCont
         "🐣 Как пополнить ⭐ за 30 секунд без регистрации: скопируй свой ник в Telegram (без @) → нажми «🟣 Пополнить ⭐ через Kupikod» ниже и оплати картой РФ или СБП (мы не являемся владельцами сторонних площадок и не несём ответственности за их работу).\n\n"
         "Выбери тему расклада:"
     )
-
     kb = kb_12_mode(is_admin, has_guest=bool(guest))
     if edit:
         await target_msg.edit_text(text, reply_markup=kb)
@@ -1745,8 +1691,6 @@ async def cb_guest_zodiac(call: CallbackQuery, state: FSMContext) -> None:
     }
     await state.update_data(guest_profile=guest_profile)
     await render_12houses_menu(call.message, call.from_user.id, state, edit=True)
-
-
 @router.callback_query(F.data.startswith("h12_resume:"))
 async def cb_12_resume(call: CallbackQuery) -> None:
     reading_id = int(call.data.split(":")[1])
@@ -1851,8 +1795,6 @@ async def cb_12_period_chosen(call: CallbackQuery, state: FSMContext) -> None:
     }
     period_or_query = mode_labels.get(mode, period)
     await initiate_12_payment_or_start(call.message, call.from_user.id, mode, period_or_query, edit=True, guest_profile=guest, amount=amount)
-
-
 async def initiate_12_payment_or_start(
     target_msg: Message,
     user_id: int,
@@ -1880,7 +1822,6 @@ async def initiate_12_payment_or_start(
         currency="XTR",
         prices=[LabeledPrice(label="12 домов Таро", amount=amount)],
     )
-
 
 
 @router.pre_checkout_query()
@@ -1944,10 +1885,15 @@ async def on_successful_payment(message: Message) -> None:
             pass
     mode, pq, guest_profile = order_data or ("period", "Ближайшие 3 месяца", None)
     if payload.startswith("pay_chakras:"):
-        from chakras import start_chakra_reading_execution
-
         c_mode = mode.replace("chakra_", "") if mode.startswith("chakra_") else "checkup"
         partner_p = (guest_profile or {}).get("partner") if isinstance(guest_profile, dict) else None
+        if NOTIFY_ENABLED:
+            uname = f"@{message.from_user.username}" if message.from_user.username else str(uid)
+            for admin_id in NOTIFY_RECIPIENTS:
+                try:
+                    await message.bot.send_message(admin_id, f"💰 Оплата Чакрового аудита: {sp.total_amount} ⭐\nКлиент: {uname} (ID: {uid})\nФормат: {pq}")
+                except Exception:
+                    pass
         wait_msg = await message.answer("✅ Оплата принята! Настраиваюсь на твои центры и собираю Нижний контур (чакры 1–3)...")
         await start_chakra_reading_execution(wait_msg, uid, c_mode, pq, partner_profile=partner_p)
         return
@@ -1966,9 +1912,6 @@ async def on_successful_payment(message: Message) -> None:
                 pass
     wait_msg = await message.answer("✅ Оплата принята! Тасую колоду и собираю Первый этап (Дома 1–3)...")
     await start_12_reading_execution(wait_msg, uid, mode, pq, guest_profile=guest_profile)
-
-
-
 def format_stage1_header(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
     subject = get_reading_subject(user, reading)
     return (
@@ -2084,8 +2027,6 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
             )
     finally:
         ACTIVE_STEPS.discard(lock_key)
-
-
 @router.callback_query(F.data.startswith("h12_ask:"))
 async def cb_12_ask_question(call: CallbackQuery, state: FSMContext) -> None:
     reading_id = int(call.data.split(":")[1])
@@ -2141,6 +2082,653 @@ async def cb_12_download_pdf(call: CallbackQuery) -> None:
         caption="Твой персональный гайд по 12 домам готов. Сохрани его себе, чтобы возвращаться к подсказкам в течение всего периода.",
     )
 
+
+CHAKRAS_META: Dict[int, Dict[str, str]] = {
+    1: {"name": "1. Муладхара (Корневая, основание позвоночника)", "short": "Муладхара — Опора и тело", "element": "Земля", "focus": "физический тонус, базовое выживание, чувство безопасности, деньги на жизнь, светлые и защитные сценарии из детства (0–7 лет)"},
+    2: {"name": "2. Свадхистана (Сакральная, низ живота)", "short": "Свадхистана — Чувства и радость", "element": "Вода", "focus": "телесные удовольствия, чувственность, творческий импульс, эмоции, способность радоваться жизни и расслабляться, женский цикл"},
+    3: {"name": "3. Манипура (Солнечное сплетение)", "short": "Манипура — Воля и границы", "element": "Огонь", "focus": "личная воля, здоровые границы, самооценка, социальная проявленность, умение принимать решения и отстаивать своё место"},
+    4: {"name": "4. Анахата (Сердечная, центр груди)", "short": "Анахата — Сердце и тепло", "element": "Воздух", "focus": "любовь к себе и близким, принятие, способность доверять, эмоциональная открытость, нежность и проживание обид"},
+    5: {"name": "5. Вишудха (Горловая)", "short": "Вишудха — Голос и честность", "element": "Воздух", "focus": "самовыражение, честность в словах, умение говорить «нет» и заявлять о желаниях, творческая реализация через голос и идеи"},
+    6: {"name": "6. Аджна (Межбровье)", "short": "Аджна — Интуиция и ясность", "element": "Вода", "focus": "ясность мышления, природная интуиция, умение видеть суть без иллюзий, ментальный перегруз или информационный туман"},
+    7: {"name": "7. Сахасрара (Коронная, макушка)", "short": "Сахасрара — Смыслы и поток", "element": "Огонь", "focus": "большие смыслы, связь с собой и миром, доверие жизни, состояние выгорания или внутреннего потока"},
+}
+
+ELEMENT_PRACTICES_POOL: Dict[str, List[str]] = {
+    "Земля": [
+        "пройтись босиком по разным фактурам дома (дерево, ковёр, прохладный пол) 3–5 минут, возвращая внимание в стопы",
+        "пропеть на выдохе низкий, глубокий грудной гул «ЛА-А-АМ» или «У-У-У», направляя вибрацию в таз и ноги",
+        "прогулка в лесу или парке без телефона: обнять понравившееся дерево и найти глазами 3 маленькие детали, которые искренне порадуют душу («детский взгляд на мир»)",
+        "заняться делом руками без оценки результата — перебрать крупу, замесить тесто, поработать с деревом, нитками или глиной",
+        "тёплая ванна с морской или английской солью для снятия телесной усталости (если нет медицинских противопоказаний и комфортно телу)",
+        "русская баня с берёзовым или дубовым веником и мягким контрастом (при отсутствии медицинских противопоказаний)",
+        "тактильный якорь: держать на столе гладкий дымчатый кварц или чёрный турмалин из проверенного источника (исключая камни сомнительной добычи из неразрешённых зон)",
+    ],
+    "Вода": [
+        "впитывание мягкого лунного света у открытого окна или на спокойной вечерней прогулке без спешки",
+        "тёплый душ с представлением, как вода смывает весь чужой эмоциональный и информационный осадок дня",
+        "интуитивный танец с закрытыми глазами под плавную музыку — мягкая раскачка таза, плеч и грудной клетки без контроля со стороны",
+        "ароматерапия для дома или тела: капля сладкого апельсина, иланг-иланга или лаванды в диффузор (с обязательной проверкой на аллергию и противопоказания)",
+        "мягкий самомассаж стоп, ладоней и зоны солнечного сплетения с тёплым маслом или кремом",
+        "выпить не спеша кружку тёплого травяного чая (ромашка, мелисса, чабрец при отсутствии противопоказаний), чувствуя тепло ладонями",
+        "розовый кварц или аметист у кровати как спокойный тактильный напоминатель о бережности к себе (только из проверенных магазинов)",
+    ],
+    "Огонь": [
+        "впитывание утреннего или закатного солнечного света с закрытыми глазами 3–5 минут, чувствуя тепло на лице и груди",
+        "ритмичное дыхание животом (активный выдох носом и свободный вдох) для сброса внутреннего зажима в солнечном сплетении",
+        "прожигание натуральной восковой свечи вечером: 5 минут смотреть на живой огонь, отпуская накопившееся напряжение (помня о бытовой безопасности)",
+        "похвалить себя вслух за базовые шаги сегодняшнего дня (проснулся, встал, сделал вдох) и поставить себе одну крошечную посильную цель на сегодня",
+        "активная физическая разрядка — быстрая прогулка бодрым шагом, растяжка спины и плеч или работа с телом до приятного тепла",
+        "пропевание звонкого звука «РА-А-АМ» в грудь и живот для возвращения чувства внутренней опоры и смелости",
+    ],
+    "Воздух": [
+        "выговориться без цензуры безопасному ИИ-собеседнику, заранее попросив его быть добрым, мягким, поддерживающим другом и наставником — чтобы получить живое тепло и отклик",
+        "пропевание протяжных гласных «И-И-И», «А-А-А» и мантры «ХА-А-АМ» на разной высоте голоса (в душе или в машине) для снятия кома в горле",
+        "цифровая тишина за 1 час до сна: убрать телефон, проветрить комнату и дать глазам и мыслям отдохнуть",
+        "квадратное дыхание (вдох 4 счета — пауза 4 — плавный выдох 4 — пауза 4) для остановки мыслемешалки",
+        "художественная медитация-визуализация перед сном на расслабление мышц лица, челюсти, шеи и межбровья",
+        "ароматерапия для ясности головы: эвкалипт, мята или шалфей (с обязательной оговоркой на самочувствие и отсутствие аллергии)",
+    ],
+}
+
+CHAKRA_SYSTEM_PERSONA = (
+    "Ты — глубокий, чуткий мастер чакрового Таро-аудита и бережный наставник. "
+    "Твой голос — это живой союз трёх архетипов: "
+    "1) II Верховная Жрица: многознающая тихая интуиция, которая без лишних расспросов заглядывает в самую глубину души, считывает скрытые переживания и читает между строк так, словно вы провели много часов в откровенных разговорах по душам. "
+    "2) XIX Солнце: живое, исцеляющее тепло и ясный свет — называет вещи своими именами просто, понятно, без тумана и запугивания, согревает и возвращает ощущение «с тобой всё в порядке». "
+    "3) XVII Звезда: чистый путеводный свет, вдохновение и мягкая надежда, которая бережно ведёт к восстановлению и питает терапевтическую сказку в финале.\n\n"
+    "ЖЕЛЕЗНЫЕ ПРАВИЛА ПОДАЧИ:\n"
+    "1. НИКАКОГО ВИКТИМБЛЕЙДИНГА И ОБВИНЕНИЙ: категорически запрещены фразы «ты сама себе запрещаешь», «ты сама виновата», «у тебя блок». Вместо этого говори тепло и бережно: «оглянись, когда в последний раз ты позволяла себе по-настоящему выдохнуть и порадоваться жизни…», «похоже, ты слишком долго держала всё на одном дыхании…».\n"
+    "2. СВЕТЛЫЕ И ЗАЩИТНЫЕ СЦЕНАРИИ: на 1-й чакре (Муладхара) и по всему раскладу обязательно подсвечивай не только защитные привычки прошлого, но и СВЕТЛЫЕ ресурсные сценарии из детства и прошлого опыта — ту природную силу, любопытство и тепло, на которые человек может опереться прямо сейчас.\n"
+    "3. БЕРЕЖНЫЙ УЧЁТ ФИЗИОЛОГИИ НА 2-Й ЧАКРЕ: если на Свадхистане (2-я чакра) у женщины при просмотре настоящего времени выпадают острые или разрушительные карты (Башня, Трансформация/Смерть, 10 Мечей, 3 Мечей и т.п.), обязательно мягко и деликатно обозначь без нагнетания паники, что это может быть естественным отражением женского цикла, месячных или гормональной перестройки организма, а не катастрофой.\n"
+    "4. ЭМПАТИЯ И ТОНКОЧУВСТВУЮЩАЯ НАТУРА: при водных картах, Жрице, Луне, Звезде или открытых верхних чакрах бережно отмечай, что клиент — тонкочувствующая натура, которая кожей улавливает внешние колебания, настроение людей и чужой эмоциональный фон.\n"
+    "5. ПОХВАЛА ЗА БАЗОВЫЕ ШАГИ: никогда не требуй «вспомнить 3 великие победы за неделю» — вместо этого поддерживай право хвалить себя за каждый базовый шаг дня (проснулся, встал, сделал вдох) и ставить одну крошечную посильную цель.\n"
+    "6. ОГОВОРКИ БЕЗОПАСНОСТИ: любые рекомендации по бане, ваннам с солью/травами и ароматерапии обязательно сопровождай мягкой оговоркой «если нет медицинских противопоказаний и аллергии». При упоминании природных камней/кристаллов обязательно добавляй пометку выбирать минералы только из проверенных источников, исключая камни сомнительного происхождения из неразрешённых мест добычи. Никаких «порч, сглазов, проклятий» и медицинских диагнозов.\n"
+    "7. ПРИДВОРНЫЕ КАРТЫ: не привязывай ранг карты (Король/Королева/Рыцарь/Паж) к биологическому полу.\n"
+    "8. ФОРМАТ: пиши чистым текстом без символов markdown (** или # или __). Не здоровайся в начале этапов и ответов на вопросы. Не используй слово «девичий/девичья» применительно к знаку Дева. Никакой сухой математики и процентов."
+)
+chakras_router = Router()
+
+
+class ChakraStates(StatesGroup):
+    waiting_partner_name = State()
+    waiting_situation = State()
+    waiting_question = State()
+
+
+def draw_chakras_spread(mode: str) -> Dict[str, Any]:
+    deck = build_full_deck()
+    random.shuffle(deck)
+    ptr = 0
+
+    def calc_card_tension(card: Dict[str, Any], is_r: bool) -> int:
+        cid = int(card["code"].split("_")[1]) if card["arcana_type"] == "Старший" else -1
+        soft = {1, 3, 4, 6, 8, 10, 14, 17, 19, 21}
+        t = 1 if (is_r and cid in soft) else (2 if is_r else 0)
+        if cid in HEAVY_MAJOR_ALWAYS:
+            t += 5
+        elif cid in HEAVY_MAJOR_REV_ONLY and is_r:
+            t += 4
+        if card["name"] in HEAVY_MINOR_ALWAYS:
+            t += 4
+        elif card["name"] in HEAVY_MINOR_REV_ONLY and is_r:
+            t += 3
+        return t
+
+    chakras_list: List[Dict[str, Any]] = []
+    for c_num in range(1, 8):
+        c1 = deck[ptr].copy()
+        ptr += 1
+        rev1 = random.choice([True, False])
+        c1["reversed"] = rev1
+        c1["pos_label"] = "перевёрнутая" if rev1 else "прямая"
+        if c1["arcana_type"] == "Фигурный":
+            c1["court_desc"] = COURT_PROFILES.get((c1["court_rank"], c1["court_suit"], rev1), "")
+
+        c2 = None
+        if mode == "pair":
+            c2 = deck[ptr].copy()
+            ptr += 1
+            rev2 = random.choice([True, False])
+            c2["reversed"] = rev2
+            c2["pos_label"] = "перевёрнутая" if rev2 else "прямая"
+            if c2["arcana_type"] == "Фигурный":
+                c2["court_desc"] = COURT_PROFILES.get((c2["court_rank"], c2["court_suit"], rev2), "")
+
+        tension = calc_card_tension(c1, rev1)
+        if c2:
+            tension = max(tension, calc_card_tension(c2, c2["reversed"]))
+            if c1["element"] != c2["element"] and {c1["element"], c2["element"]} not in ({"Огонь", "Воздух"}, {"Земля", "Вода"}):
+                tension += 1
+
+        chakras_list.append({
+            "num": c_num,
+            "meta": CHAKRAS_META[c_num],
+            "card": c1,
+            "partner_card": c2,
+            "tension": tension,
+            "extra_cards": [],
+        })
+
+    sorted_t = sorted(chakras_list, key=lambda x: x["tension"], reverse=True)
+    heavy = [x for x in sorted_t if x["tension"] >= 3]
+    problem_nodes = sorted(heavy[:3], key=lambda x: x["num"]) if heavy else sorted(sorted_t[:2], key=lambda x: x["num"])
+
+    for node in problem_nodes:
+        roles = ("Вклад внешнего мира", "Ключ к мягкому выравниванию") if mode != "pair" else ("Внешний фактор в паре", "Ключ к гармонии двоих")
+        for role in roles:
+            ec = deck[ptr].copy()
+            ptr += 1
+            ec_rev = random.choice([True, False])
+            ec["reversed"] = ec_rev
+            ec["pos_label"] = "перевёрнутая" if ec_rev else "прямая"
+            if ec["arcana_type"] == "Фигурный":
+                ec["court_desc"] = COURT_PROFILES.get((ec["court_rank"], ec["court_suit"], ec_rev), "")
+            ec["role"] = role
+            node["extra_cards"].append(ec)
+
+    mid_t = sum(x["tension"] for x in chakras_list if x["num"] in (3, 4, 5))
+    low_t = sum(x["tension"] for x in chakras_list if x["num"] in (1, 2))
+    high_t = sum(x["tension"] for x in chakras_list if x["num"] in (6, 7))
+    waves: List[str] = []
+    if mid_t >= 6:
+        waves.append("Волна живых переживаний в общении и чувствах (напряжение затрагивает сразу центр воли, сердца и голоса — похоже на невысказанный разговор или эмоциональную встряску)")
+    if low_t >= 5 and high_t >= 4:
+        waves.append("Волна перегрева головы при усталости тела (верхние центры перегружены мыслями, а нижним нужна тёплая бытовая и телесная опора)")
+    if not waves:
+        waves.append("Ровный переток энергии с точечными зонами внимания, которые легко выравниваются через бережные действия")
+
+    used_practices: List[str] = []
+    selected_practices: Dict[int, List[str]] = {}
+    for node in problem_nodes:
+        el = node["card"]["element"]
+        pool = [p for p in ELEMENT_PRACTICES_POOL.get(el, ELEMENT_PRACTICES_POOL["Земля"]) if p not in used_practices]
+        if len(pool) < 2:
+            pool = [p for p in ELEMENT_PRACTICES_POOL[node["meta"]["element"]] if p not in used_practices]
+        chosen = random.sample(pool, k=min(2, len(pool)))
+        used_practices.extend(chosen)
+        selected_practices[node["num"]] = chosen
+
+    return {
+        "mode": mode,
+        "chakras": chakras_list,
+        "problem_nums": [n["num"] for n in problem_nodes],
+        "waves": waves,
+        "practices_by_node": selected_practices,
+    }
+
+
+def _format_chakra_item(item: Dict[str, Any], is_pair: bool) -> str:
+    c = item["card"]
+    m = item["meta"]
+    lines = [
+        f"ЧАКРА {item['num']}: {m['name']} (природная стихия: {m['element']})",
+        f"Сфера центра: {m['focus']}.",
+        f"Основная карта: {c['name']} ({c['pos_label']}), стихия карты: {c['element']}. {c.get('court_desc', '')}",
+    ]
+    if is_pair and item.get("partner_card"):
+        pc = item["partner_card"]
+        lines.append(f"Карта партнёра: {pc['name']} ({pc['pos_label']}), стихия карты: {pc['element']}. {pc.get('court_desc', '')}")
+    if item.get("extra_cards"):
+        lines.append("СТАТУС: Узел внимания (добавь короткую пометку, что разберём его глубже с доп. картами в финале).")
+    else:
+        lines.append("СТАТУС: Обычный центр (пометку про доп. карты НЕ пиши).")
+    return "\n".join(lines)
+
+
+def build_chakra_stage_prompt(user: Dict[str, Any], reading: Dict[str, Any], chakra_nums: List[int], stage_label: str) -> str:
+    spread = reading["spread"]
+    is_pair = spread.get("mode") == "pair"
+    partner = spread.get("partner_profile") or {}
+    blocks = "\n\n".join(_format_chakra_item(next(x for x in spread["chakras"] if x["num"] == cn), is_pair) for cn in chakra_nums)
+    prev_txt = "\n".join(f"• {k}: {v[:220]}..." for k, v in (reading.get("stage_texts") or {}).items())
+
+    if is_pair:
+        header_ctx = (
+            f"Парный чакровый резонанс.\nПервый: {user['display_name']}, {user['gender']}, {user['zodiac']} ({user['zodiac_element']}).\n"
+            f"Партнёр: {partner.get('display_name', '')}, {partner.get('gender', '')}, {partner.get('zodiac', '')} ({partner.get('zodiac_element', '')}).\n"
+            f"Контекст: {reading['period_or_query']}.\n"
+        )
+        struct_rule = (
+            "Каждую чакру оформляй СТРОГО так:\nЧАКРА №: НАЗВАНИЕ — КАРТА КЛИЕНТА / КАРТА ПАРТНЁРА\n"
+            "Как звучит ваш дуэт: 2–3 тёплых предложения о сочетании ваших волн и стихий.\n"
+            "Точка силы или разный ритм: где вы питаете друг друга или как бережно сгладить разницу скоростей.\n"
+            "(Если статус «Узел внимания» — добавь строку: Точка внимания — вскроем этот узел дополнительными картами в финале.)"
+        )
+    else:
+        header_ctx = f"Клиент: {user['display_name']}, пол: {user['gender']}, знак: {user['zodiac']} ({user['zodiac_element']}).\nЗапрос: {reading['period_or_query']}.\n"
+        struct_rule = (
+            "Каждую чакру оформляй СТРОГО так:\nЧАКРА №: НАЗВАНИЕ — КАРТА (прямая/перевёрнутая)\n"
+            "Суть: 1–2 тёплых предложения о состоянии центра (без обвинений и без слова «запрет»).\n"
+            "• Телесный и жизненный слой: как ощущается в теле и быту (для 1-й чакры — и светлый сценарий детства, и защитная привычка; для 2-й у женщины при острых картах — мягко про цикл).\n"
+            "• Внутренний отклик и опора: на какое светлое качество опереться.\n"
+            "Бережный шаг: 1 простое посильное действие.\n"
+            "(Если статус «Узел внимания» — добавь строку: Точка внимания — вскроем этот узел дополнительными картами в финале.)"
+        )
+
+    return f"{header_ctx}Этап: {stage_label}.\nРанее: {prev_txt or 'первый этап'}.\n\nДанные:\n{blocks}\n\nЗАДАЧА (сразу с заголовка без приветствий):\n{struct_rule}"
+
+
+def build_chakra_final_prompt(user: Dict[str, Any], reading: Dict[str, Any]) -> str:
+    spread = reading["spread"]
+    is_pair = spread.get("mode") == "pair"
+    partner = spread.get("partner_profile") or {}
+    nodes_txt: List[str] = []
+    for cn in spread["problem_nums"]:
+        node = next(x for x in spread["chakras"] if x["num"] == cn)
+        ec1, ec2 = node["extra_cards"][0], node["extra_cards"][1]
+        p_str = "; ".join(spread.get("practices_by_node", {}).get(cn, []))
+        role1 = "Внешний фактор в паре" if is_pair else "Вклад внешнего мира"
+        role2 = "Ключ к гармонии двоих" if is_pair else "Ключ к мягкому выравниванию"
+        c_title = f"{node['card']['name']} + {node['partner_card']['name']}" if is_pair else f"{node['card']['name']} ({node['card']['pos_label']})"
+        nodes_txt.append(f"Чакра {cn} ({node['meta']['short']}) — {c_title} | {role1}: {ec1['name']} ({ec1['pos_label']}) | {role2}: {ec2['name']} ({ec2['pos_label']}).\n  Практики: {p_str}")
+
+    prev_stages = "\n".join(f"{k}: {v[:300]}..." for k, v in (reading.get("stage_texts") or {}).items())
+    who_line = f"Пара: {user['display_name']} ({user['zodiac']}) и {partner.get('display_name', '')} ({partner.get('zodiac', '')})." if is_pair else f"Клиент: {user['display_name']}, {user['gender']}, {user['zodiac']}."
+
+    return (
+        f"{who_line}\nЗапрос: {reading['period_or_query']}.\nСистемные волны: {'; '.join(spread.get('waves', []))}.\n\n"
+        f"Кратко из этапов:\n{prev_stages}\n\nУзлы и практики:\n" + "\n".join(nodes_txt) + "\n\n"
+        "ЗАДАЧА ДЛЯ ФИНАЛА (без приветствий, 4 подзаголовка ЗАГЛАВНЫМИ БУКВАМИ):\n\n"
+        "СИСТЕМНЫЙ ВЗГЛЯД: КАК ДВИЖЕТСЯ ЭНЕРГИЯ\n2 коротких абзаца о взаимосвязи чакр как единой системы, перетоке низ-верх и волне переживаний.\n\n"
+        "ВСКРЫВАЕМ УЗЛЫ ВНИМАНИЯ ДОПОЛНИТЕЛЬНЫМИ КАРТАМИ\nДля каждого узла начни абзац названиями карт и разбери внешний фактор (снимая чувство вины) и ключ к выравниванию.\n\n"
+        "АДРЕСНАЯ АПТЕЧКА ПРАКТИК ПОД ТВОИ УЗЛЫ\nИспользуй СТРОГО практики из списка выше (без шаблонных повторов), разбив от лайт-версии на 5 минут до глубокой перезагрузки. Обязательно добавь оговорки на врача/аллергию для ванн, бани и ароматов и про проверенные источники для камней.\n\n"
+        "ТЕРАПЕВТИЧЕСКАЯ МИНИ-СКАЗКА\nКрасивая исцеляющая мини-сказка-притча (12–16 строк) с названием под главный узел этого расклада."
+    )
+def build_chakra_qa_prompt(user: Dict[str, Any], reading: Dict[str, Any], question: str) -> str:
+    spread = reading["spread"]
+    is_pair = spread.get("mode") == "pair"
+    cards_brief = "\n".join(
+        f"Чакра {x['num']} ({x['meta']['short']}): {x['card']['name']} ({x['card']['pos_label']})"
+        + (f" + партнёр: {x['partner_card']['name']} ({x['partner_card']['pos_label']})" if is_pair and x.get("partner_card") else "")
+        for x in spread["chakras"]
+    )
+    return (
+        f"Клиент: {user['display_name']} ({user['zodiac']}, {user['gender']}).\n"
+        f"Карты:\n{cards_brief}\n\n"
+        f"Вопрос: «{question}»\n\n"
+        "Ответь сразу по сути (без приветствий), тепло и бережно в стиле Жрицы, Солнца и Звезды, опираясь на конкретные чакры, с 2 посильными шагами."
+    )
+class ChakraBookPDF(FPDF):
+    def header(self) -> None:
+        if self.page_no() == 1:
+            return
+        self.set_font("CustomSans", size=8)
+        self.set_text_color(120, 130, 145)
+        self.cell(0, 6, "ПЕРСОНАЛЬНЫЙ ЧАКРОВЫЙ АУДИТ • 7 ЦЕНТРОВ", align="C", new_x="LMARGIN", new_y="NEXT")
+        self.set_draw_color(200, 210, 225)
+        self.line(self.l_margin, self.get_y() + 1, self.w - self.r_margin, self.get_y() + 1)
+        self.ln(5)
+
+    def footer(self) -> None:
+        self.set_y(-14)
+        self.set_font("CustomSans", size=8)
+        self.set_text_color(120, 130, 145)
+        self.cell(0, 6, f"— {self.page_no()} —", align="C")
+
+
+def generate_chakra_pdf_bytes(user: Dict[str, Any], reading: Dict[str, Any]) -> bytes:
+    spread = reading["spread"]
+    is_pair = spread.get("mode") == "pair"
+    partner = spread.get("partner_profile") or {}
+    clean_z = re.sub(r"[^\w\sа-яА-ЯёЁ-]", "", user["zodiac"]).strip()
+    glyph = ZODIAC_GLYPHS.get(clean_z, "✦")
+
+    stages = reading.get("stage_texts") or {}
+    blocks = [stages[k].strip() for k in ("Этап 1 (Нижний контур 1–3)", "Этап 2 (Верхний контур 4–7)", "Этап 3 (Финал и сказка)") if stages.get(k)]
+    if reading.get("qa"):
+        qa_lines = ["ОТВЕТЫ НА ТВОИ УТОЧНЯЮЩИЕ ВОПРОСЫ"] + [f"\nВопрос {i}: {q['q']}\nОтвет: {q['a']}" for i, q in enumerate(reading["qa"], 1)]
+        blocks.append("\n".join(qa_lines))
+
+    clean_body = re.sub(r"[^\w\s.,!?:;()%«»—–\-\"'•/\nа-яА-ЯёЁ]", "", "\n\n".join(blocks).replace("/", " / "))
+    pdf = ChakraBookPDF()
+    pdf.set_margins(left=22, top=20, right=22)
+    pdf.set_auto_page_break(auto=True, margin=20)
+    pdf.add_page()
+
+    font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "DejaVuSans.ttf")
+    pdf.add_font("CustomSans", "", font_path)
+    pdf.add_font("CustomSans", "B", font_path)
+    who_title = f"Для кого: {user['display_name']} ({clean_z}) и {partner.get('display_name', '')}" if is_pair else f"Для кого: {user['display_name']} ({glyph} {clean_z})"
+    q_disp = str(reading.get("period_or_query", ""))[:135]
+    start_y = pdf.get_y()
+    pdf.set_fill_color(244, 247, 252)
+    pdf.set_draw_color(145, 165, 195)
+    pdf.rect(pdf.l_margin, start_y, pdf.epw, 36, style="DF")
+    pdf.set_xy(pdf.l_margin + 7, start_y + 6)
+    pdf.set_font("CustomSans", "B", size=13)
+    pdf.set_text_color(45, 55, 80)
+    pdf.cell(pdf.epw - 14, 7, "ПЕРСОНАЛЬНЫЙ ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin + 7)
+    pdf.set_font("CustomSans", size=10)
+    pdf.cell(pdf.epw - 14, 6, who_title, align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(pdf.l_margin + 7)
+    pdf.set_font("CustomSans", size=9)
+    pdf.multi_cell(pdf.epw - 14, 5, f"Формат: {q_disp}", align="C")
+    pdf.set_y(start_y + 42)
+
+    pdf.set_font("CustomSans", "B", size=11)
+    pdf.cell(0, 7, "КАРТА ВЫПАВШИХ АРКАНОВ ПО ЧАКРАМ", new_x="LMARGIN", new_y="NEXT")
+    draw_ornament_divider(pdf)
+    pdf.ln(4)
+
+    for idx_c, item in enumerate(spread["chakras"]):
+        c = item["card"]
+        is_prob = item["num"] in spread["problem_nums"]
+        mark = "  [Узел внимания]" if is_prob else ""
+        pair_s = f" + {item['partner_card']['name']} ({item['partner_card']['pos_label']})" if is_pair and item.get("partner_card") else ""
+        pdf.set_x(pdf.l_margin)
+        pdf.set_fill_color(246, 248, 252) if idx_c % 2 == 0 else pdf.set_fill_color(255, 255, 255)
+        pdf.set_font("CustomSans", "B" if is_prob else "", size=9.5)
+        pdf.set_text_color(145, 55, 65) if is_prob else pdf.set_text_color(45, 45, 50)
+        pdf.cell(pdf.epw, 6.2, f"  {item['meta']['short']}: {c['name']} ({c['pos_label']}){pair_s}{mark}", fill=True, new_x="LMARGIN", new_y="NEXT")
+
+    pdf.ln(8)
+    sec_titles = (
+        "СИСТЕМНЫЙ ВЗГЛЯД: КАК ДВИЖЕТСЯ ЭНЕРГИЯ",
+        "ВСКРЫВАЕМ УЗЛЫ ВНИМАНИЯ ДОПОЛНИТЕЛЬНЫМИ КАРТАМИ",
+        "АДРЕСНАЯ АПТЕЧКА ПРАКТИК ПОД ТВОИ УЗЛЫ",
+        "ТЕРАПЕВТИЧЕСКАЯ МИНИ-СКАЗКА",
+        "ОТВЕТЫ НА ТВОИ УТОЧНЯЮЩИЕ ВОПРОСЫ",
+    )
+    for para in clean_body.split("\n"):
+        line = para.strip()
+        if not line or line.startswith(("🧘 ЧАКРОВЫЙ АУДИТ", "Для кого:", "Формат:", "———")):
+            continue
+        pdf.set_x(pdf.l_margin)
+        if line.startswith("ЧАКРА ") and ":" in line:
+            pdf.ln(5)
+            draw_ornament_divider(pdf)
+            pdf.ln(3.5)
+            pdf.set_font("CustomSans", "B", size=11)
+            pdf.set_text_color(55, 75, 115)
+            pdf.multi_cell(pdf.epw, 6.5, f"✦ {line}")
+        elif line in sec_titles or line.startswith("Вопрос "):
+            pdf.ln(6)
+            pdf.set_fill_color(242, 245, 251)
+            pdf.set_font("CustomSans", "B", size=11)
+            pdf.set_text_color(45, 55, 85)
+            pdf.multi_cell(pdf.epw, 7.5, f"  {line}", fill=True)
+        elif line.startswith("Бережный шаг:"):
+            pdf.ln(2)
+            pdf.set_fill_color(242, 248, 245)
+            pdf.set_font("CustomSans", "B", size=9.8)
+            pdf.set_text_color(45, 85, 65)
+            pdf.multi_cell(pdf.epw, 6.2, f"  ➜ {line}", fill=True)
+        else:
+            pdf.set_font("CustomSans", size=10)
+            pdf.set_text_color(38, 38, 42)
+            pdf.multi_cell(pdf.epw, 6.2, line)
+
+    pdf.ln(8)
+    draw_ornament_divider(pdf)
+    pdf.ln(4)
+    pdf.set_font("CustomSans", size=8.5)
+    pdf.set_text_color(120, 120, 125)
+    pdf.multi_cell(pdf.epw, 4.8, "Мастерская осознанного Таро и авторских ловцов снов | vetkasnov.ru\nМатериал носит информационно-рекомендательный характер и не заменяет консультацию врача или психолога.", align="C")
+    return bytes(pdf.output())
+def kb_chakra_menu(is_admin: bool) -> InlineKeyboardMarkup:
+    tag = "Бесплатно (Админ)" if is_admin else "250 ⭐"
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"🌿 Полный чекап «Здесь и сейчас» ({tag})", callback_data="chk_mode:checkup")],
+        [InlineKeyboardButton(text=f"🎯 Разбор ситуации через чакры ({tag})", callback_data="chk_mode:situation")],
+        [InlineKeyboardButton(text=f"💞 Чакровый резонанс в паре ({tag})", callback_data="chk_mode:pair")],
+        [InlineKeyboardButton(text="🟣 Пополнить ⭐ через Kupikod (Карта / СБП)", url="https://" + "kupikod." + "com" + "/console/telegram")],
+        [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
+    ])
+
+
+def kb_chakra_next(reading_id: int, step: str, label: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"chk_step:{reading_id}:{step}")]])
+
+
+def kb_chakra_final(reading_id: int, q_left: int) -> InlineKeyboardMarkup:
+    rows = []
+    if q_left > 0:
+        rows.append([InlineKeyboardButton(text=f"✍️ Задать уточняющий вопрос (осталось {q_left})", callback_data=f"chk_ask:{reading_id}")])
+    rows.append([InlineKeyboardButton(text="📄 Скачать Чакровый аудит в PDF", callback_data=f"chk_pdf:{reading_id}")])
+    rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="menu:home")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _ask_chakra_ai(prompt: str, max_tokens: int = 2300) -> str:
+    for idx, model_name in enumerate([PRIMARY_MODEL, PRIMARY_MODEL, FALLBACK_MODEL]):
+        try:
+            resp = await ai_client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "system", "content": CHAKRA_SYSTEM_PERSONA}, {"role": "user", "content": prompt}],
+                temperature=0.75,
+                max_tokens=max_tokens,
+            )
+            content = resp.choices[0].message.content or ""
+            if content.strip():
+                return clean_ai_text(content)
+        except Exception as exc:
+            logger.warning(f"Ошибка модели чакр {model_name}: {exc}")
+            if idx == 0:
+                await asyncio.sleep(1.0)
+    return "Сейчас связь с потоком карт временно прервалась. Нажми кнопку ещё раз через пару секунд — твой расклад сохранён."
+@chakras_router.callback_query(F.data == "menu:chakras")
+async def cb_chakras_menu(call: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    user = get_user(call.from_user.id)
+    who = f"{user['display_name']}, {user['gender']}, {user['zodiac']}" if user else "не указан"
+    await call.message.edit_text(
+        f"🧘 ГЛУБОКИЙ ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)\nПрофиль: {who}\n\n"
+        "• Точечный срез по всем 7 чакрам (тело, светлые и защитные сценарии, эмоции, голос, интуиция и смыслы);\n"
+        "• Системный анализ связей и волн переживаний между центрами;\n"
+        "• Доп. карты в узлы внимания + адресная аптечка практик строго под твои стихии;\n"
+        "• Именная терапевтическая мини-сказка + 2 уточняющих вопроса + PDF-книга.\n\nВыбери формат:",
+        reply_markup=kb_chakra_menu(call.from_user.id in ADMIN_IDS),
+    )
+
+
+@chakras_router.callback_query(F.data.startswith("chk_mode:"))
+async def cb_chakra_mode(call: CallbackQuery, state: FSMContext) -> None:
+    mode = call.data.split(":", 1)[1]
+    await state.update_data(chk_mode=mode, chk_partner=None)
+    if mode == "pair":
+        await call.message.edit_text(
+            "💞 Чакровый резонанс в паре.\n\nВыбери пол партнёра:",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="👨 Мужской", callback_data="chk_p_gender:Мужской"), InlineKeyboardButton(text="👩 Женский", callback_data="chk_p_gender:Женский")],
+                [InlineKeyboardButton(text="⬅️ Назад", callback_data="menu:chakras")],
+            ]),
+        )
+        return
+
+    await state.set_state(ChakraStates.waiting_situation)
+    prompt_txt = "Опиши ситуацию или состояние: что сейчас волнует и чего хочется?" if mode == "situation" else "Если на душе есть конкретная ситуация — напиши в двух словах, или нажми «Пропустить» для общего чекапа:"
+    kb = None if mode == "situation" else InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⏭ Пропустить (общий чекап «Здесь и сейчас»)", callback_data="chk_skip_sit")]])
+    await call.message.edit_text(f"✍️ {prompt_txt}\n(Пиши текстом).", reply_markup=kb)
+
+
+@chakras_router.callback_query(F.data.startswith("chk_p_gender:"))
+async def cb_chakra_partner_gender(call: CallbackQuery, state: FSMContext) -> None:
+    await state.update_data(chk_p_gender=call.data.split(":", 1)[1])
+    await state.set_state(ChakraStates.waiting_partner_name)
+    await call.message.edit_text("✍️ Напиши имя партнёра:")
+
+
+@chakras_router.message(ChakraStates.waiting_partner_name)
+async def msg_chakra_partner_name(message: Message, state: FSMContext) -> None:
+    name = (message.text or "").strip()[:30]
+    if not name:
+        await message.answer("Напиши имя партнёра текстом.")
+        return
+    await state.update_data(chk_p_name=name)
+    await state.set_state(None)
+    rows = [[InlineKeyboardButton(text=sign, callback_data=f"chk_p_zodiac:{sign}:{el}") for sign, el in ZODIAC_SIGNS[i : i + 3]] for i in range(0, len(ZODIAC_SIGNS), 3)]
+    await message.answer(f"Выбери знак зодиака для {name}:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@chakras_router.callback_query(F.data.startswith("chk_p_zodiac:"))
+async def cb_chakra_partner_zodiac(call: CallbackQuery, state: FSMContext) -> None:
+    _, sign, el = call.data.split(":")
+    data = await state.get_data()
+    partner = {"display_name": data.get("chk_p_name", "Партнёр"), "gender": data.get("chk_p_gender", "Мужской"), "zodiac": sign, "zodiac_element": el}
+    await state.update_data(chk_partner=partner)
+    await state.set_state(ChakraStates.waiting_situation)
+    await call.message.edit_text(
+        f"Записал: {partner['display_name']} ({sign}).\n\nЕсли есть конкретный вопрос по отношениям — напиши в двух словах, или нажми кнопку ниже:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⏭ Общий чакровый резонанс пары", callback_data="chk_skip_sit")]]),
+    )
+@chakras_router.callback_query(F.data == "chk_skip_sit")
+async def cb_chakra_skip_sit(call: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(None)
+    data = await state.get_data()
+    await _launch_chakra_payment_or_start(call.message, call.from_user.id, data.get("chk_mode", "checkup"), "", data.get("chk_partner"), edit=True)
+
+
+@chakras_router.message(ChakraStates.waiting_situation)
+async def msg_chakra_situation(message: Message, state: FSMContext) -> None:
+    if not message.text:
+        await message.answer("Напиши, пожалуйста, текстом.")
+        return
+    await state.set_state(None)
+    data = await state.get_data()
+    await _launch_chakra_payment_or_start(message, message.from_user.id, data.get("chk_mode", "checkup"), message.text.strip()[:900], data.get("chk_partner"), edit=False)
+
+
+async def _launch_chakra_payment_or_start(target_msg: Message, user_id: int, mode: str, query_text: str, partner_profile: Optional[Dict[str, str]], edit: bool) -> None:
+    labels = {"checkup": "Чакровый чекап «Здесь и сейчас»", "situation": "Разбор ситуации через чакры", "pair": f"Чакровый резонанс с {partner_profile['display_name']}" if partner_profile else "Чакровый резонанс в паре"}
+    full_label = labels.get(mode, "Чакровый аудит") + (f" | {query_text}" if query_text else "")
+
+    if user_id in ADMIN_IDS:
+        wait_msg = await target_msg.edit_text("🧘 Настраиваюсь на твои центры и собираю Нижний контур (чакры 1–3)...") if edit else await target_msg.answer("🧘 Настраиваюсь на твои центры и собираю Нижний контур (чакры 1–3)...")
+        await start_chakra_reading_execution(wait_msg, user_id, mode, full_label, partner_profile=partner_profile)
+        return
+
+    order_id = create_pending_order(user_id, f"chakra_{mode}", full_label, {"partner": partner_profile} if partner_profile else None)
+    if edit:
+        await target_msg.delete()
+    await target_msg.answer_invoice(
+        title="Глубокий Чакровый аудит (7 центров)",
+        description="Разбор 7 чакр + доп. карты + адресные практики + терапевтическая мини-сказка + 2 вопроса + PDF.",
+        payload=f"pay_chakras:{order_id}",
+        currency="XTR",
+        prices=[LabeledPrice(label="Чакровый аудит", amount=PRICE_CHAKRAS)],
+    )
+
+
+async def start_chakra_reading_execution(status_msg: Message, user_id: int, mode: str, period_or_query: str, partner_profile: Optional[Dict[str, str]] = None) -> None:
+    user = get_user(user_id)
+    spread = draw_chakras_spread(mode)
+    if partner_profile:
+        spread["partner_profile"] = partner_profile
+    reading_id = create_reading(user_id, "chakras", mode, period_or_query, spread, target_profile=partner_profile)
+    reading = get_reading(reading_id)
+
+    raw_text = await _ask_chakra_ai(build_chakra_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Нижний контур: тело, опора и воля (чакры 1–3)"), max_tokens=2100)
+    if raw_text.startswith("Сейчас связь с потоком карт временно прервалась"):
+        await send_or_edit_long(status_msg, raw_text, reply_markup=kb_chakra_next(reading_id, "s1", "🔄 Попробовать ещё раз"))
+        return
+
+    full_s1 = f"🧘 ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)\nДля кого: {user['display_name']} ({user['zodiac']})\nФормат: {period_or_query}\n{'—' * 24}\n\n" + raw_text
+    save_stage_text(reading_id, "Этап 1 (Нижний контур 1–3)", full_s1)
+    await send_or_edit_long(status_msg, full_s1, reply_markup=kb_chakra_next(reading_id, "s2", "➡️ Открыть Верхний контур (чакры 4–7)"))
+@chakras_router.callback_query(F.data.startswith("chk_step:"))
+async def cb_chakra_step(call: CallbackQuery) -> None:
+    _, rid_str, step = call.data.split(":")
+    reading_id = int(rid_str)
+    lock_key = (reading_id, f"chk_{step}")
+    if lock_key in ACTIVE_STEPS:
+        await call.answer("Блок уже собирается, подожди пару секунд...")
+        return
+    reading = get_reading(reading_id)
+    user = get_user(call.from_user.id)
+    if not reading or not user:
+        await call.answer("Расклад не найден.", show_alert=True)
+        return
+
+    ACTIVE_STEPS.add(lock_key)
+    try:
+        try:
+            await call.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        wait_msg = await call.message.answer("⏳ Считываю следующий контур чакр...")
+        err_prefix = "Сейчас связь с потоком карт временно прервалась"
+
+        if step == "s1":
+            raw_text = await _ask_chakra_ai(build_chakra_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Нижний контур: тело, опора и воля (чакры 1–3)"), max_tokens=2100)
+            if raw_text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, raw_text, reply_markup=kb_chakra_next(reading_id, "s1", "🔄 Попробовать ещё раз"))
+                return
+            full_s1 = f"🧘 ЧАКРОВЫЙ АУДИТ (7 ЦЕНТРОВ)\nДля кого: {user['display_name']} ({user['zodiac']})\nФормат: {reading['period_or_query']}\n{'—' * 24}\n\n" + raw_text
+            save_stage_text(reading_id, "Этап 1 (Нижний контур 1–3)", full_s1)
+            await send_or_edit_long(wait_msg, full_s1, reply_markup=kb_chakra_next(reading_id, "s2", "➡️ Открыть Верхний контур (чакры 4–7)"))
+        elif step == "s2":
+            text = await _ask_chakra_ai(build_chakra_stage_prompt(user, reading, [4, 5, 6, 7], "Этап 2. Верхний контур: сердце, голос и смыслы (чакры 4–7)"), max_tokens=2300)
+            if text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, text, reply_markup=kb_chakra_next(reading_id, "s2", "🔄 Попробовать ещё раз"))
+                return
+            save_stage_text(reading_id, "Этап 2 (Верхний контур 4–7)", text)
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_chakra_next(reading_id, "s3", "✨ Открыть Финал: Узлы, практики и мини-сказку"))
+        elif step == "s3":
+            text = await _ask_chakra_ai(build_chakra_final_prompt(user, reading), max_tokens=2600)
+            if text.startswith(err_prefix):
+                await send_or_edit_long(wait_msg, text, reply_markup=kb_chakra_next(reading_id, "s3", "🔄 Попробовать ещё раз"))
+                return
+            save_stage_text(reading_id, "Этап 3 (Финал и сказка)", text)
+            await send_or_edit_long(wait_msg, text)
+            await call.message.answer(
+                "Чакровый аудит завершён. У тебя есть 2 персональных уточняющих вопроса по этому раскладу.\n\nКогда будешь готов(а) — скачай именную PDF-книгу Чакрового аудита:",
+                reply_markup=kb_chakra_final(reading_id, reading["questions_left"]),
+            )
+    finally:
+        ACTIVE_STEPS.discard(lock_key)
+@chakras_router.callback_query(F.data.startswith("chk_ask:"))
+async def cb_chakra_ask(call: CallbackQuery, state: FSMContext) -> None:
+    reading_id = int(call.data.split(":")[1])
+    reading = get_reading(reading_id)
+    if not reading or reading["questions_left"] <= 0:
+        await call.answer("Лимит вопросов исчерпан.", show_alert=True)
+        return
+    await state.set_state(ChakraStates.waiting_question)
+    await state.update_data(chk_reading_id=reading_id)
+    await call.message.answer(f"Напиши свой уточняющий вопрос (осталось: {reading['questions_left']}):")
+
+
+@chakras_router.message(ChakraStates.waiting_question)
+async def msg_chakra_question(message: Message, state: FSMContext) -> None:
+    if not message.text:
+        return
+    data = await state.get_data()
+    reading_id = data.get("chk_reading_id")
+    await state.clear()
+    reading = get_reading(reading_id)
+    user = get_user(message.from_user.id)
+    if not reading or not user or reading["questions_left"] <= 0:
+        await message.answer("Расклад закрыт для вопросов.", reply_markup=kb_main_menu())
+        return
+    q_txt = message.text.strip()[:800]
+    wait_msg = await message.answer("🔍 Смотрю глубже по твоим центрам...")
+    ans = await _ask_chakra_ai(build_chakra_qa_prompt(user, reading, q_txt), max_tokens=1800)
+    if ans.startswith("Сейчас связь с потоком карт временно прервалась"):
+        await send_or_edit_long(wait_msg, ans, reply_markup=kb_chakra_final(reading_id, reading["questions_left"]))
+        return
+    new_left = reading["questions_left"] - 1
+    save_qa_entry(reading_id, q_txt, ans, new_left)
+    await send_or_edit_long(wait_msg, ans, reply_markup=kb_chakra_final(reading_id, new_left))
+
+
+@chakras_router.callback_query(F.data.startswith("chk_pdf:"))
+async def cb_chakra_pdf(call: CallbackQuery) -> None:
+    reading_id = int(call.data.split(":")[1])
+    reading = get_reading(reading_id)
+    user = get_user(call.from_user.id)
+    if not reading or not user:
+        await call.answer("Расклад не найден.", show_alert=True)
+        return
+    await call.answer("Собираю PDF-книгу Чакрового аудита...")
+    pdf_bytes = generate_chakra_pdf_bytes(user, reading)
+    safe_name = re.sub(r"[^\wа-яА-ЯёЁ_-]", "_", user["display_name"]).strip("_") or "Client"
+    await call.message.answer_document(
+        document=BufferedInputFile(pdf_bytes, filename=f"Chakry_Audit_{safe_name}.pdf"),
+        caption="Твоя персональная книга Чакрового аудита готова.",
+    )
+
+
 @router.message()
 async def fallback_any_text(message: Message, state: FSMContext) -> None:
     await state.clear()
@@ -2159,15 +2747,15 @@ async def fallback_any_text(message: Message, state: FSMContext) -> None:
         reply_markup=kb_main_menu(unf["id"] if unf else None),
     )
 
+
 async def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN в переменных окружения!")
     init_db()
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=None))
     dp = Dispatcher(storage=MemoryStorage())
-    from chakras import chakras_router
-    dp.include_router(chakras_router)
     dp.include_router(router)
+    dp.include_router(chakras_router)
     logger.info("Бот запущен...")
     await dp.start_polling(bot)
 
