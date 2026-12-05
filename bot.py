@@ -473,6 +473,18 @@ def init_db() -> None:
                 conn.execute(col_sql)
             except sqlite3.OperationalError:
                 pass
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pending_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                mode TEXT NOT NULL,
+                period_or_query TEXT NOT NULL,
+                guest_json TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
 
 
 def get_user(user_id: int) -> Optional[Dict[str, Any]]:
@@ -581,6 +593,45 @@ def get_last_unfinished_reading(user_id: int) -> Optional[Dict[str, Any]]:
                 data["qa"] = json.loads(data["qa_json"])
                 return data
     return None
+    
+def create_pending_order(
+    user_id: int,
+    mode: str,
+    period_or_query: str,
+    guest_profile: Optional[Dict[str, str]] = None,
+) -> int:
+    now = datetime.utcnow().isoformat()
+    with db_connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO pending_orders (user_id, mode, period_or_query, guest_json, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, mode, period_or_query, json.dumps(guest_profile or {}, ensure_ascii=False), now),
+        )
+        return int(cur.lastrowid)
+
+
+def pop_pending_order(order_id: int) -> Optional[Tuple[str, str, Optional[Dict[str, str]]]]:
+    with db_connect() as conn:
+        row = conn.execute("SELECT * FROM pending_orders WHERE id = ?", (order_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute("DELETE FROM pending_orders WHERE id = ?", (order_id,))
+        guest = json.loads(row["guest_json"]) if row["guest_json"] else None
+        return row["mode"], row["period_or_query"], (guest or None)
+
+
+def get_user_readings(user_id: int, limit: int = 7) -> List[Dict[str, Any]]:
+    with db_connect() as conn:
+        rows = conn.execute(
+            "SELECT id, mode, period_or_query, target_name, stage_texts_json, created_at FROM readings WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+        res: List[Dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            stages = json.loads(item["stage_texts_json"])
+            item["is_done"] = "Этап 5Б (Общая картина)" in stages
+            res.append(item)
+        return res
 
 
 def save_stage_text(reading_id: int, stage_key: str, text: str) -> None:
@@ -945,6 +996,7 @@ def kb_main_menu(unfinished_id: Optional[int] = None) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text="▶️ Продолжить незаконченный расклад", callback_data=f"h12_resume:{unfinished_id}")])
     rows.extend([
         [InlineKeyboardButton(text=f"🌌 12 домов Таро ({PRICE_12_HOUSES} ⭐)", callback_data="menu:12houses")],
+        [InlineKeyboardButton(text="📂 Мои расклады и PDF", callback_data="menu:my_readings")],
         [InlineKeyboardButton(text="🔮 Чакровый аудит (скоро открытие)", callback_data="menu:chakras_soon")],
         [InlineKeyboardButton(text="👤 Мой профиль", callback_data="menu:profile")],
     ])
@@ -1141,6 +1193,43 @@ async def cb_profile_reset(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:chakras_soon")
 async def cb_chakras_soon(call: CallbackQuery) -> None:
     await call.answer("Чакровый аудит сейчас в финальной сборке — скоро откроем доступ!", show_alert=True)
+    
+@router.callback_query(F.data == "menu:my_readings")
+async def cb_my_readings(call: CallbackQuery) -> None:
+    items = get_user_readings(call.from_user.id, limit=7)
+    if not items:
+        await call.message.edit_text(
+            "У тебя пока нет сохранённых раскладов. Нажми «12 домов Таро», чтобы сделать первый разбор.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")]]),
+        )
+        return
+    buttons = []
+    for it in items:
+        who = f" ({it['target_name']})" if it.get("target_name") else ""
+        status = "✅" if it["is_done"] else "⏳"
+        short_q = it["period_or_query"][:28]
+        buttons.append([InlineKeyboardButton(text=f"{status} #{it['id']}{who}: {short_q}", callback_data=f"h12_open:{it['id']}")])
+    buttons.append([InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")])
+    await call.message.edit_text("📂 Твои последние расклады (нажми, чтобы открыть или скачать PDF):", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@router.callback_query(F.data.startswith("h12_open:"))
+async def cb_open_saved_reading(call: CallbackQuery) -> None:
+    reading_id = int(call.data.split(":")[1])
+    reading = get_reading(reading_id)
+    if not reading or reading["user_id"] != call.from_user.id:
+        await call.answer("Расклад не найден.", show_alert=True)
+        return
+    if "Этап 5Б (Общая картина)" not in reading["stage_texts"]:
+        await cb_12_resume(call)
+        return
+    who = f" (для: {reading['target_name']})" if reading.get("target_name") else ""
+    await call.message.edit_text(
+        f"🌌 Расклад #{reading_id}{who}\n"
+        f"Запрос: {reading['period_or_query']}\n"
+        f"Осталось уточняющих вопросов: {reading['questions_left']}",
+        reply_markup=kb_final_actions(reading_id, reading["questions_left"]),
+    )
 
 
 async def render_12houses_menu(target_msg: Message, user_id: int, state: FSMContext, edit: bool = True) -> None:
@@ -1321,13 +1410,13 @@ async def initiate_12_payment_or_start(
         )
         await start_12_reading_execution(wait_msg, user_id, mode, period_or_query, guest_profile=guest_profile)
         return
-    PENDING_QUERIES[user_id] = (mode, period_or_query, guest_profile)
+    order_id = create_pending_order(user_id, mode, period_or_query, guest_profile)
     if edit:
         await target_msg.delete()
     await target_msg.answer_invoice(
         title="Большой 12-домный расклад Таро",
         description="12 домов + доп. карты в проблемные узлы + 2 уточняющих вопроса + PDF-гайд.",
-        payload="pay_12houses",
+        payload=f"pay_12houses:{order_id}",
         currency="XTR",
         prices=[LabeledPrice(label="12 домов Таро", amount=PRICE_12_HOUSES)],
     )
@@ -1341,7 +1430,15 @@ async def on_pre_checkout(pre_checkout: PreCheckoutQuery) -> None:
 @router.message(F.successful_payment)
 async def on_successful_payment(message: Message) -> None:
     uid = message.from_user.id
-    mode, pq, guest_profile = PENDING_QUERIES.pop(uid, ("period", "Ближайшие 3 месяца", None))
+    payload = message.successful_payment.invoice_payload or ""
+    order_data = None
+    if ":" in payload:
+        try:
+            order_id = int(payload.split(":", 1)[1])
+            order_data = pop_pending_order(order_id)
+        except ValueError:
+            pass
+    mode, pq, guest_profile = order_data or ("period", "Ближайшие 3 месяца", None)
     wait_msg = await message.answer("✅ Оплата принята! Тасую колоду и собираю Первый этап (Дома 1–3)...")
     await start_12_reading_execution(wait_msg, uid, mode, pq, guest_profile=guest_profile)
 
@@ -1385,32 +1482,51 @@ async def cb_12_next_step(call: CallbackQuery) -> None:
         return
     await call.message.edit_reply_markup(reply_markup=None)
     wait_msg = await call.message.answer("⏳ Собираю следующий блок расклада...")
+    err_prefix = "Сейчас связь с потоком карт временно прервалась"
 
     if step == "s1":
         raw_text = await ask_ai(build_houses_stage_prompt(user, reading, [1, 2, 3], "Этап 1. Личный фундамент и ближний круг (Дома 1–3)"), max_tokens=2000)
+        if raw_text.startswith(err_prefix):
+            await send_or_edit_long(wait_msg, raw_text, reply_markup=kb_next_stage(reading_id, "s1", "🔄 Попробовать ещё раз"))
+            return
         text = format_stage1_header(user, reading) + raw_text
         save_stage_text(reading_id, "Этап 1 (Дома 1–3)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "➡️ Открыть Этап 2 (Дома 4–6)"))
     elif step == "s2":
         text = await ask_ai(build_houses_stage_prompt(user, reading, [4, 5, 6], "Этап 2. Семья, любовь и рабочий ритм (Дома 4–6)"), max_tokens=2000)
+        if text.startswith(err_prefix):
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s2", "🔄 Попробовать ещё раз"))
+            return
         save_stage_text(reading_id, "Этап 2 (Дома 4–6)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "➡️ Открыть Этап 3 (Дома 7–9)"))
     elif step == "s3":
         text = await ask_ai(build_houses_stage_prompt(user, reading, [7, 8, 9], "Этап 3. Партнёрство, кризисы и масштаб (Дома 7–9)"), max_tokens=2000)
+        if text.startswith(err_prefix):
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s3", "🔄 Попробовать ещё раз"))
+            return
         save_stage_text(reading_id, "Этап 3 (Дома 7–9)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "➡️ Открыть Этап 4 (Дома 10–12)"))
     elif step == "s4":
         text = await ask_ai(build_houses_stage_prompt(user, reading, [10, 11, 12], "Этап 4. Карьера, планы и подсознание (Дома 10–12)"), max_tokens=2000)
+        if text.startswith(err_prefix):
+            await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s4", "🔄 Попробовать ещё раз"))
+            return
         save_stage_text(reading_id, "Этап 4 (Дома 10–12)", text)
         await send_or_edit_long(wait_msg, text, reply_markup=kb_next_stage(reading_id, "s5", "✨ Открыть Финал: Главное по раскладу"))
     elif step == "s5":
         text_5a = await ask_ai(build_stage_5a_prompt(user, reading), max_tokens=2400)
+        if text_5a.startswith(err_prefix):
+            await send_or_edit_long(wait_msg, text_5a, reply_markup=kb_next_stage(reading_id, "s5", "🔄 Попробовать ещё раз"))
+            return
         save_stage_text(reading_id, "Этап 5А (Главное и сферы)", text_5a)
         await send_or_edit_long(wait_msg, text_5a)
 
         wait_5b = await call.message.answer("🧭 Собираю общую картину и настрой периода...")
         reading = get_reading(reading_id)
         text_5b = await ask_ai(build_stage_5b_prompt(user, reading), max_tokens=1800)
+        if text_5b.startswith(err_prefix):
+            await send_or_edit_long(wait_5b, text_5b, reply_markup=kb_next_stage(reading_id, "s5", "🔄 Дособрать общую картину"))
+            return
         save_stage_text(reading_id, "Этап 5Б (Общая картина)", text_5b)
         await send_or_edit_long(wait_5b, text_5b)
 
