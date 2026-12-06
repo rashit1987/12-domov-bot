@@ -1493,10 +1493,10 @@ async def cb_menu_ecosystem(call: CallbackQuery) -> None:
         [InlineKeyboardButton(text="🔢 ИИ-Нумеролог (Матрица и Квадрат)", url=MATRIX_BOT_URL)],
         [InlineKeyboardButton(text="🔮 Таро и Сны с ИИ (расклады и сны)", url=TARO_BOT_URL)],
         [InlineKeyboardButton(text="🕸 Авторские ловцы снов (мастерская)", url=DREAMCATCHERS_URL)],
-        [InlineKeyboardButton(text="⭐ Отзывы о мастерской", url=REVIEWS_URL)],
         [InlineKeyboardButton(text="📲 Поделиться ботом с другом", url=share_url)],
         [InlineKeyboardButton(text="⬅️ В главное меню", callback_data="menu:home")],
     ])
+
 
     await call.message.edit_text(
         "🌌 ЕДИНАЯ ЭКОСИСТЕМА РАЗБОРОВ И МАСТЕРСКАЯ\n\n"
