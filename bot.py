@@ -478,6 +478,7 @@ def init_db() -> None:
             "ALTER TABLE readings ADD COLUMN target_gender TEXT DEFAULT ''",
             "ALTER TABLE readings ADD COLUMN target_zodiac TEXT DEFAULT ''",
             "ALTER TABLE readings ADD COLUMN target_element TEXT DEFAULT ''",
+            "ALTER TABLE users ADD COLUMN ref_source TEXT DEFAULT 'organic'",
         ):
             try:
                 conn.execute(col_sql)
@@ -519,17 +520,19 @@ def upsert_user(
     gender: Optional[str] = None,
     zodiac: Optional[str] = None,
     zodiac_element: Optional[str] = None,
+    ref_source: Optional[str] = None,
 ) -> None:
     existing = get_user(user_id)
     now = datetime.utcnow().isoformat()
+    clean_ref = re.sub(r"[^a-zA-Z0-9_\-]", "", (ref_source or ""))[:40] or "organic"
     with db_connect() as conn:
         if not existing:
             conn.execute(
                 """
-                INSERT INTO users (user_id, username, display_name, gender, zodiac, zodiac_element, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO users (user_id, username, display_name, gender, zodiac, zodiac_element, ref_source, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (user_id, username or "", display_name or "", gender or "", zodiac or "", zodiac_element or "", now),
+                (user_id, username or "", display_name or "", gender or "", zodiac or "", zodiac_element or "", clean_ref, now),
             )
         else:
             conn.execute(
@@ -1408,8 +1411,10 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         "ℹ️ Материалы носят информационно-развлекательный и рекомендательный характер, не являются прогнозом со 100% гарантией "
         "и не заменяют консультацию врача, психолога, юриста или финансового советника."
     )
+    parts = (message.text or "").split(maxsplit=1)
+    ref_tag = parts[1].strip() if len(parts) > 1 else ""
     if not user or not user.get("gender") or not user.get("display_name") or not user.get("zodiac"):
-        upsert_user(uid, username=message.from_user.username)
+        upsert_user(uid, username=message.from_user.username, ref_source=ref_tag)
         await message.answer(
             "Привет. Я помогу разложить твой период или сложную жизненную ситуацию по 12 домам Таро — глубоко, тепло, без воды и запугивания.\n\n"
             "Для начала выбери свой пол, чтобы я обращался к тебе правильно и точно считывал роли людей в раскладе:"
@@ -1893,11 +1898,25 @@ async def cmd_stats(message: Message) -> None:
         users_cnt = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         readings_cnt = conn.execute("SELECT COUNT(*) FROM readings").fetchone()[0]
         stars_sum = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM payments").fetchone()[0]
+        rows = conn.execute(
+            "SELECT COALESCE(NULLIF(u.ref_source, ''), 'organic') AS src, "
+            "COUNT(DISTINCT u.user_id) AS u_cnt, "
+            "COUNT(DISTINCT p.user_id) AS buyers, "
+            "COALESCE(SUM(p.amount), 0) AS stars "
+            "FROM users u LEFT JOIN payments p ON u.user_id = p.user_id "
+            "GROUP BY src ORDER BY stars DESC, u_cnt DESC LIMIT 12"
+        ).fetchall()
+    src_lines = ["\n📈 ТРАФИК И ОКУПАЕМОСТЬ (ТОП-12):"]
+    for src, u_cnt, buyers, stars in rows:
+        conv = round((buyers / u_cnt) * 100, 1) if u_cnt else 0.0
+        src_lines.append(f"• {src}: {u_cnt} юз. | {buyers} пок. ({conv}%) | {stars} ⭐")
+
     await message.answer(
-        f"📊 Статистика «12 Домов»:\n"
+        f"📊 Статистика «12 Домов и Чакр»:\n"
         f"• Пользователей в базе: {users_cnt}\n"
         f"• Всего создано раскладов: {readings_cnt}\n"
         f"• Принято оплат: {stars_sum} ⭐"
+        + "\n".join(src_lines)
     )
 
 
