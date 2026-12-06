@@ -3082,6 +3082,39 @@ async def cb_chakra_pdf(call: CallbackQuery) -> None:
         caption="Твоя персональная книга Чакрового аудита готова.",
     )
 
+@router.message(F.text.startswith("/broadcast"))
+async def cmd_broadcast(message: Message) -> None:
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    parts = (message.text or "").split(maxsplit=2)
+    if len(parts) < 3 or parts[1] not in ("all", "free", "paid"):
+        await message.answer(
+            "Формат: /broadcast <сегмент> <текст>\n"
+            "Сегменты:\n"
+            "• all — всем в базе\n"
+            "• free — кто ещё не покупал\n"
+            "• paid — кто уже оплачивал"
+        )
+        return
+    seg, text_to_send = parts[1], parts[2].strip()
+    with db_connect() as conn:
+        if seg == "all":
+            rows = conn.execute("SELECT user_id FROM users").fetchall()
+        elif seg == "paid":
+            rows = conn.execute("SELECT DISTINCT user_id FROM payments").fetchall()
+        else:
+            rows = conn.execute("SELECT user_id FROM users WHERE user_id NOT IN (SELECT DISTINCT user_id FROM payments)").fetchall()
+    uids = [r[0] for r in rows]
+    status_msg = await message.answer(f"📣 Запускаю рассылку ({seg}) по {len(uids)} пользователям...")
+    sent, blocked = 0, 0
+    for uid in uids:
+        try:
+            await message.bot.send_message(uid, text_to_send)
+            sent += 1
+        except Exception:
+            blocked += 1
+        await asyncio.sleep(0.05)
+    await status_msg.edit_text(f"✅ Рассылка ({seg}) завершена!\n• Доставлено: {sent}\n• Не доставлено (блок/удалён): {blocked}")
 
 @router.message()
 async def fallback_any_text(message: Message, state: FSMContext) -> None:
