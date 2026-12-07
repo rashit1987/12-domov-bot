@@ -400,7 +400,7 @@ def draw_12_houses_spread(mode: str) -> Dict[str, Any]:
         cross_scores[hm["cross"]] += weight
         hemi_v_scores[hm["hemi_v"]] += weight
         hemi_h_scores[hm["hemi_h"]] += weight
-        if c["arcana_type"] == "Старший Аркан" or c["rank"] in ("Туз", "Король", "Королева", "Рыцарь", "Паж"):
+        if c["arcana_type"] == "Старший" or c["rank"] in ("Туз", "Король", "Королева", "Рыцарь", "Паж"):
             significant_houses.append((item["house"], f"{c['name']} ({c['pos_label']})"))
 
     duplicates = {r: hs for r, hs in rank_groups.items() if len(hs) >= 2}
