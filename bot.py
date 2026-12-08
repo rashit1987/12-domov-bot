@@ -956,7 +956,6 @@ def get_mode_instruction(mode: str, period_or_query: str) -> str:
 
 
 def build_houses_stage_prompt(
-def build_houses_stage_prompt(
     user: Dict[str, Any],
     reading: Dict[str, Any],
     house_nums: List[int],
